@@ -147,7 +147,28 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - เกณฑ์เสร็จ: test b ถอด `test.fail()` แล้วผ่าน; e2e ไฟล์ติดรหัส: รหัสผิด → ข้อความแจ้งและลองใหม่ได้, รหัสถูก → เปิดได้, ยกเลิก → กลับหน้าว่าง; ลากไฟล์ที่ไม่ใช่ PDF วาง → ข้อความแจ้ง และหน้าเว็บไม่ถูกแทนที่; error ทุก code ใน `src/shared/errors.ts` มีข้อความทั้งสองภาษา (unit test)
 - Performance: รหัสผ่านไม่ถูกเก็บใน store หรือ log; dialog โหลดแบบ lazy
 
-### H2 Render pipeline
+- จุดที่ต่างจากแผนและรับแล้ว (review รอบ 1): ไฟล์เพิ่ม `src/app/state/document-opener.ts`, `tests/e2e/serve-metrics.mjs`, `tests/unit/stale-results.test.ts`; แก้ worker ให้ปล่อยเอกสารเมื่อรหัสหายหรือผิด; ผล export/split ของ session เก่าถูกทิ้ง (การแจ้งผู้ใช้อยู่ใน H4)
+
+### H1b.1 เก็บข้อพบจาก review ของ H1b (ทำเป็น commit แรกของงาน H2a แยกจาก commit ของ H2a)
+- งาน:
+  1. ลากไฟล์ PDF มาวางขณะ dialog รหัสผ่านเปิดอยู่ต้องใช้ได้จริง: backdrop ของ dialog (`PasswordDialog.tsx:65`) รับ drop ไว้จนไฟล์ไม่ถึง opener ให้ drop ที่ backdrop หรือที่ window listener (`App.tsx:34-48`) ส่ง PDF เข้า opener; แก้ test ใน `open-flow.spec.ts:116` ให้ยิง event ไปที่ element ที่ได้จาก `elementFromPoint` ณ จุดที่ผู้ใช้วางจริง ไม่ยิงไปที่ `drop-zone` ตรงๆ
+  2. Dialog รหัสผ่าน: focus trap (Tab และ Shift+Tab วนอยู่ใน dialog) และคืน focus ให้ element ที่เปิด dialog เมื่อปิด
+  3. คีย์ลัดของ viewer (`PdfViewer.tsx:57-89`) ไม่ทำงานขณะมี dialog เปิด (รหัสผ่าน, ช่วยเหลือ, split) — ตอนนี้กด Delete ขณะ dialog รหัสผ่านเปิดแล้วหน้าถูกลบ
+  4. `use-viewer-commands.ts:161-162`: toast "export success" หลัง `saveExport` ต้องเช็ก session ก่อน
+  5. `document-opener.ts:38`: ตรวจ PDF จาก header `%PDF-` เพิ่มจาก MIME และนามสกุล ไฟล์ PDF ที่ไม่มีนามสกุลและ MIME ว่างต้องลากมาเปิดได้
+  6. `password-flow.test.ts:58`: test ของ worker ต้องล้มเมื่อถอดการ `destroy()` เอกสารที่เปิดไม่สำเร็จ (ตอนนี้นับ `getActiveDocCount()` ซึ่งไม่เคยนับเอกสารที่ล้มเหลว)
+  7. ลากลิงก์หรือข้อความมาวางบนหน้าเว็บ: ยกเลิก default ไม่ให้ browser นำทางออก
+  8. `App.tsx:259` จัดรูปแบบ; ช่องรหัสใช้ `autoComplete="new-password"`
+- ไฟล์: `src/app/viewer/PasswordDialog.tsx`, `src/app/App.tsx`, `src/app/viewer/PdfViewer.tsx`, `src/app/state/use-viewer-commands.ts`, `src/app/state/document-opener.ts`, `tests/e2e/open-flow.spec.ts`, `tests/unit/password-flow.test.ts`, `tests/unit/stale-results.test.ts`, `tests/unit/open-choice.test.ts`
+- เกณฑ์เสร็จ: e2e — drop ที่ `elementFromPoint` กลางจอขณะ dialog เปิด เปิดไฟล์ใหม่และ dialog ปิด; กด Tab 10 ครั้งและ Shift+Tab 10 ครั้ง `document.activeElement` อยู่ใน dialog ทุกครั้ง; หลังปิด dialog focus กลับไปที่ element เดิม; กด Delete ขณะ dialog เปิด (ทั้งตอน input ใช้ได้และตอนกำลังตรวจรหัส) จำนวนหน้าไม่เปลี่ยน; ไฟล์ PDF ชื่อ `report` MIME ว่าง ลากมาเปิดได้; ทุก test ใหม่ต้องล้มกับโค้ดก่อนแก้ (ระบุในรายงานว่าลองแล้ว)
+- Performance: การอ่าน header อ่านเฉพาะ 5 byte แรก (`file.slice(0, 5)`) ไม่อ่านทั้งไฟล์
+
+### H2 Render pipeline (แบ่งเป็น H2a ฝั่ง main thread และ H2b ฝั่ง worker)
+- H2a = งานข้อ 1 และ 7 + หาสาเหตุของ long task ตอนเปิดไฟล์ด้วยการวัด (ไม่เดา) แล้วแก้ส่วนที่อยู่ฝั่ง main thread
+  - เกณฑ์เสร็จ H2a: test c ถอด `test.fail()` แล้วผ่าน; render ต่อ tile ≤ 1.1 ทั้งตอนเปิด, scroll และ zoom (100 และ 500 หน้า, DPR 1 และ 2); render ต่อ tile ตอนเปิดไม่แบ่งเป็นสองกลุ่มใน 6 รอบเดี่ยว; ไม่มี tile ใดถูกวาดเกิน 2 ครั้ง; มี e2e ที่วัด long task ตอนเปิดไฟล์ 500 หน้า — ถ้ายังเกิน 50 ms หลัง H2a ให้ทำเป็น expected-failure พร้อมสาเหตุที่วัดได้ และยกไป H2b; toolbar/sidebar ยัง render เฉพาะตอนหน้าเปลี่ยน; test d และ e ยังเป็น expected-failure
+  - ไฟล์ H2a: `src/app/viewer/tile-scheduler.ts` (ใหม่), `src/app/viewer/PageView.tsx`, `src/app/viewer/ViewerViewport.tsx`, `src/app/viewer/tile-cache.ts`, `src/app/state/session-store.ts`, `src/app/viewer/Toolbar.tsx`, `tests/unit/tile-scheduler.test.ts` (ใหม่), `tests/e2e/h0-bugs.metrics.spec.ts`, `tests/e2e/perf-baseline.spec.ts`, `docs/ADR-002-RENDER-PIPELINE.md` (ใหม่ ส่วนที่ 1)
+  - Performance H2a: scheduler ไม่จอง memory ต่อ tile ที่ไม่อยู่ในจอ; ยกเลิกคำขอของ tile ที่ออกนอกจอก่อนส่งถึง worker; ไม่มี allocation ใน scroll handler ต่อ event; ทบทวนว่าตัวนับ tile ยังต้องใช้ React state แบบ batch หรือย้ายเข้า store ได้แล้ว
+- H2b = งานข้อ 2, 3, 4, 5, 6 และเกณฑ์ที่เหลือทั้งหมดของ H2 (คิว worker ว่างใน 1 วินาที, หน้าหมุนไม่มีพื้นที่ขาว, backing store ≤ 256 MB, long task ตอนเปิด ≤ 50 ms)
 - งาน:
   1. Tile request manager: หนึ่งคำขอต่อ tile key, ไม่ขอซ้ำเมื่อ component render ใหม่, ผลลัพธ์เข้า cache แล้วค่อยวาด
   2. Worker: priority queue (tile ในจอ > tile ขอบ > thumbnail) และทิ้งคำขอที่ generation เก่ากว่าปัจจุบันก่อน render
@@ -167,7 +188,7 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - Performance: วัด heap ของ worker ก่อน/หลังปิดเอกสาร
 
 ### H4 ข้อผิดพลาดและ UX
-- งาน: toast แจ้งเมื่อ merge/export/split ล้มเหลว พร้อมสาเหตุ; ชื่อไฟล์ export ตั้งจากชื่อไฟล์ต้นทาง; คำเตือน outline ใช้ชื่อไฟล์แทน id ภายใน; ย้ายข้อความ hard-code ใน `App.tsx` เข้า i18n; ปุ่ม Delete/Backspace ทำงานเฉพาะเมื่อ focus อยู่ใน viewer หรือ sidebar; export เมื่อไม่เหลือหน้าแจ้งผู้ใช้
+- งาน: toast แจ้งเมื่อ merge/export/split ล้มเหลว พร้อมสาเหตุ; ชื่อไฟล์ export ตั้งจากชื่อไฟล์ต้นทาง; คำเตือน outline ใช้ชื่อไฟล์แทน id ภายใน; ย้ายข้อความ hard-code ใน `App.tsx` เข้า i18n; ปุ่ม Delete/Backspace ทำงานเฉพาะเมื่อ focus อยู่ใน viewer หรือ sidebar; export เมื่อไม่เหลือหน้าแจ้งผู้ใช้; แจ้งผู้ใช้เมื่อ export/split ถูกยกเลิกเพราะเปิดไฟล์อื่น (เช่น "ยกเลิกการส่งออกของ «ชื่อไฟล์» เพราะคุณเปิดไฟล์อื่น") โดยไม่กันการเปิดไฟล์ใหม่; error banner มีปุ่มปิด
 - ไฟล์: `src/app/App.tsx`, `src/app/viewer/PdfViewer.tsx`, `src/app/viewer/SplitDialog.tsx`, `src/workers/pdf.worker.ts`, `src/app/i18n/*.ts`
 - เกณฑ์เสร็จ: e2e merge ไฟล์เสีย → เห็น toast ข้อผิดพลาด; unit test i18n ยืนยันไม่มีข้อความไทย/อังกฤษ hard-code ใน `src/app/**/*.tsx`; export ไฟล์ `รายงาน.pdf` ได้ชื่อเริ่มต้น `รายงาน_แก้ไข.pdf`
 
@@ -481,7 +502,8 @@ flowchart LR
 |---|---|
 | H0 Baseline และเครื่องมือวัด | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — ยืนยันบั๊ก a–f ครบ 6 ข้อ; ข้อพบย้ายไป H0.1 |
 | H0.1 + H1a Session store | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก a และ f แก้แล้ว; `PdfViewer.tsx` 970 → 242 บรรทัด; ข้อพบ 3 ข้อย้ายไป H1a.1 |
-| H1a.1 + H1b Drop zone, dialog รหัสผ่าน, ข้อความ error | ส่งให้ Builder แล้ว |
-| H2 → H3 → H4 → H5 → H6 (+R7a) → H7 | รอ |
+| H1a.1 + H1b Drop zone, dialog รหัสผ่าน, ข้อความ error | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก b แก้แล้ว; ข้อพบ 3 ข้อ (dialog และการลากวาง) ย้ายไป H1b.1 |
+| H1b.1 + H2a Render ฝั่ง main thread | ส่งให้ Builder แล้ว |
+| H2b → H3 → H4 → H5 → H6 (+R7a) → H7 | รอ |
 
 ลำดับหลังจบ 1H: Phase 1.5 เป็นสายหลัก คู่ขนานกับ R1 → R7b → R7c → R7d
