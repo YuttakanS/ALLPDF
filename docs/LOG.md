@@ -936,7 +936,7 @@ Commits:
 | Documents closed when the session ends | Pass (since H1a) | `session-store.test.ts` (existing) |
 | Documents closed when removed and no longer in the undo history | Pass | `session-store.test.ts`: merge undone + redo dropped; remove step pushed out of a 3-step history; a merge still loading and the primary document stay open |
 | `DOC_CLOSE` calls `destroy()` on the `PDFDocument` | Pass | `worker-close.test.ts`; closing twice or an unknown id destroys nothing |
-| Thumbnail cache within its ceiling with 2,000 pages | Pass: ≤ 16.0 MB, ≤ 302 bitmaps | `thumbnail-cache.metrics.spec.ts` (before: 52.6 MB after 948 thumbnails) |
+| Thumbnail cache within its ceiling with 2,000 pages | Pass: ≤ 16.0 MB, ≤ 302 bitmaps | `thumbnail-cache.metrics.spec.ts` (before: 52.6 MB after 948 thumbnails; the "before" figure was measured once on the build before the fix and is not reproduced by the committed spec: the reviewer's run of that spec counted about 570 thumbnail requests, so read it as approximate) |
 | Files over 400 MB together: a warning, no crash | Pass (unit) | `size-limits.test.ts`: the file that would pass 400 MB is not read and not added, a warning toast names it, the next file still merges. Not run with real 400 MB files |
 | Warning when one file is too large | Pass | `size-limits.test.ts`: merge → warning toast; open → `TooLarge` message, file not read |
 | Cause of the mount work at CPU 6× | Measured, not changed | ADR-002 part 4: no long task after open any more; the layout left is the first text layout of the toolbar (about half) and the sidebar |
@@ -955,6 +955,7 @@ Commits:
 
 ### Existing tests changed
 - `session-store.test.ts`: the fake thumbnail bitmap has a width and a height (the cache counts bytes). Assertions unchanged.
+- `prod-bundle.spec.ts` (one more marker) and `tile-cache.test.ts` (one more case): additions only.
 - No other existing test changed.
 
 ### Fragile on a slower machine (CI)
@@ -1034,3 +1035,27 @@ Commits:
 
 ### Dependencies Added
 - None (`typescript`, already a dev dependency, is imported by one unit test).
+
+## Phase 1H / H3 + H4: review round 1 (`branch: phase-1h`)
+
+Independent review of `ba31ff7..df5be75` (a separate agent; it read the code, ran the suites and tried mutations in a copy). No blocker. Its findings and what was done:
+
+| # | Finding | Done |
+|---|---|---|
+| 1 | Closing the browser's save dialog showed "Export failed" (since `0ff2246`) | Fixed in `0c4f189`: `AbortError` gives no toast; unit test |
+| 2 | A merged file that opens but whose page sizes cannot be read: toast with an empty name, the batch stopped, the document stayed open and counted | Fixed in `0c4f189`: refused by name, unregistered and closed, the next file merges; unit test |
+| 3 | The placeholder picture tests were A4 portrait only (rule: also landscape and mixed) | Fixed in `b07dbca`: + A4 landscape 90 / 270 / 180 and a mixed file; 0 different pixels in each |
+| 4 | No test could fail for the guard that keeps the primary document open | Fixed in `b07dbca`: new case; it fails with the guard taken out |
+| 5 | The export warning lost its file name once H3 closed that document | Fixed in `0c4f189`: the name is taken when the export runs; unit test |
+| 6 | Two merges at once could pass 400 MB together | Fixed in `0c4f189`: a file counts from the start of its merge; unit test, fails without the reservation |
+| 7 | `TooLarge` could read "200.0 MB, maximum 200.0 MB" | Fixed in `0c4f189`: the file's size is rounded up |
+| 8 | No test exactly at the ceilings | Added: exactly 400 MB allowed, 200 MB + 1 byte and 400 MB + 1 byte refused |
+| 9 | "Delete while Help is open" passes without the dialog guard, because the focus is in the dialog anyway | Not changed. The guard stays in the code as a second line; `open-flow.spec.ts` has the same limit |
+| 10 | LOG said "no other existing test changed" (two had additions); "948 thumbnails" not reproduced | LOG and ADR corrected |
+| 11 | The text check does not see English strings given to a component's own props; the split download is always `split_document.zip` | Not changed: no such string exists today; the split names (parts and zip) come from the range parser and go with its move to i18n in H6 |
+| 12 | Suspicion: placeholder branch with an unchanged rotation would use a wrong transform | The branch now needs a changed rotation (`b07dbca`) |
+| 12 | Suspicion: a split in several parts fails if a merged document is closed in between | Not changed: the result is the "split failed" toast; closing needs an undo and an edit while the split runs |
+
+Not re-measured by the reviewer (the builder's figures only): the worker heap rounds and the CPU 6× measurements.
+
+After the fixes: `pnpm check` clean, unit 162 / 162, e2e 85 / 85. Bundle `index` 330.65 kB (102.67 kB gzip), `pdf.worker` 9.69 kB.

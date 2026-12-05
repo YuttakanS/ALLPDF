@@ -466,6 +466,7 @@ Before = `ba31ff7` (end of H2b.1). Same machine, headless Chromium.
 | A file over 200 MB chosen for opening | read whole, sent to the worker, then refused | refused before reading |
 
 Notes:
+- **Thumbnail cache.** The ceiling (≤ 16.0 MB, ≤ 302 bitmaps) is what the committed spec checks; the "before" figure was measured once on the build before the fix and is not reproduced by the committed spec: the reviewer's run of that spec counted about 570 thumbnail requests, so read it as approximate.
 - **Worker heap.** WebAssembly memory only grows, so the figure is the high-water mark.
   It still rises over the first rounds after H3, because the new file is opened before
   the session of the old one is closed (two documents for a moment); from round 3 on it
