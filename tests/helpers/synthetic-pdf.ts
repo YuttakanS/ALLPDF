@@ -52,6 +52,25 @@ export function createSyntheticPdf(options: SyntheticPdfOptions = {}): ArrayBuff
   return buffer.asUint8Array().slice().buffer;
 }
 
+/**
+ * Phase 1H / H2b.1: one file whose pages come from several synthetic files, in order
+ * (mixed page sizes and /Rotate values in one document).
+ */
+export function createMixedSizePdf(parts: SyntheticPdfOptions[]): ArrayBuffer {
+  const out = new mupdf.PDFDocument();
+  for (const part of parts) {
+    const src = new mupdf.PDFDocument(createSyntheticPdf(part));
+    try {
+      for (let i = 0; i < src.countPages(); i++) out.graftPage(-1, src, i);
+    } finally {
+      src.destroy();
+    }
+  }
+  const buffer = out.saveToBuffer('compress');
+  out.destroy();
+  return buffer.asUint8Array().slice().buffer;
+}
+
 // ---------------------------------------------------------------------------
 // Content pages
 // ---------------------------------------------------------------------------
