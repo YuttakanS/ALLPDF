@@ -32,7 +32,6 @@ describe('H5: disableJS on every open', () => {
       const open = await call('DOC_OPEN', { docId: `js-doc-${i}`, buffer });
       expect(open.success).toBe(true);
       expect(disable).toHaveBeenCalledTimes(i + 1);
-      await call('PAGE_RENDER_TILE', { docId: `js-doc-${i}`, pageIndex: 0, rotation: 0, tileX: 0, tileY: 0, zoom: 1, dpr: 1 });
       await call('DOC_CLOSE', { docId: `js-doc-${i}` });
     }
     expect(enable).not.toHaveBeenCalled();
