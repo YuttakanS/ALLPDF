@@ -106,8 +106,8 @@ export interface DocExportPagesPayload {
 
 export interface ExportWarning {
   code: 'OUTLINES_DROPPED' | 'METADATA_MERGED' | 'LINKS_DROPPED';
-  messageEn: string;
-  messageTh: string;
+  /** The source document the warning is about. The app turns it into a file name (H4). */
+  docId: string;
 }
 
 export interface DocExportPagesResult {

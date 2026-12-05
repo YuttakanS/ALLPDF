@@ -137,7 +137,7 @@ describe('H1a.1: async commands of an old session', () => {
         await gate.promise;
         return {
           buffer: new ArrayBuffer(8),
-          warnings: [{ code: 'OUTLINES_DROPPED', messageEn: 'x', messageTh: 'x' }],
+          warnings: [{ code: 'OUTLINES_DROPPED', docId: 'doc_x' }],
         };
       },
       saveExport,

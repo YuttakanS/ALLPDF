@@ -48,3 +48,23 @@ test('export with every page deleted says there is nothing to export', async ({ 
   await page.getByTestId('export-pdf-btn').click();
   await expect(page.locator('[data-testid="toast-message"][data-toast-type="warning"]')).toBeVisible();
 });
+
+test('export of a file with bookmarks: the warning names the file, not an internal id', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  });
+  await page.goto('/');
+  await openViaInput(
+    page,
+    createSyntheticPdf({ pageCount: 2, content: true, seed: 95, width: 842, height: 595, outline: 'บทที่ 1' }),
+    'คู่มือ.pdf'
+  );
+  await expect(page.getByTestId('page-count')).toHaveText('/ 2');
+
+  const download = page.waitForEvent('download');
+  await page.getByTestId('export-pdf-btn').click();
+  await download;
+  const banner = page.getByTestId('export-warnings-banner');
+  await expect(banner).toContainText('คู่มือ.pdf');
+  await expect(banner).not.toContainText('doc_');
+});

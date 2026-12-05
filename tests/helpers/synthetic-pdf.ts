@@ -16,6 +16,8 @@ export interface SyntheticPdfOptions {
   label?: string;
   /** PRNG seed for content mode; the same options give the same page content. */
   seed?: number;
+  /** Title of one bookmark (outline entry) that points to page 1; none by default. */
+  outline?: string;
 }
 
 /**
@@ -40,6 +42,22 @@ export function createSyntheticPdf(options: SyntheticPdfOptions = {}): ArrayBuff
       const pageObj = doc.addPage(mediabox, rotate, mupdf.PDFObject.Null, new mupdf.Buffer());
       doc.insertPage(-1, pageObj);
     }
+  }
+
+  if (options.outline) {
+    const root = doc.addObject(doc.newDictionary());
+    const item = doc.addObject(doc.newDictionary());
+    const dest = doc.newArray();
+    dest.push(doc.findPage(0));
+    dest.push(doc.newName('Fit'));
+    item.put('Title', doc.newString(options.outline));
+    item.put('Parent', root);
+    item.put('Dest', dest);
+    root.put('Type', doc.newName('Outlines'));
+    root.put('First', item);
+    root.put('Last', item);
+    root.put('Count', doc.newInteger(1));
+    doc.getTrailer().get('Root').put('Outlines', root);
   }
 
   const saveOpts = password

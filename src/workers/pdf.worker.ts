@@ -473,11 +473,8 @@ export async function processWorkerRequest(
               inspectedDocIds.add(pageSpec.sourceDocId);
               try {
                 if (srcDoc.loadOutline()) {
-                  warnings.push({
-                    code: 'OUTLINES_DROPPED',
-                    messageEn: `Bookmarks/outlines from document ${pageSpec.sourceDocId} were dropped during export`,
-                    messageTh: `โครงร่างเอกสาร (Bookmarks) จากเอกสาร ${pageSpec.sourceDocId} ถูกตัดออกในการส่งออก`,
-                  });
+                  // H4: code and document only; the text is made by the app (i18n, file name)
+                  warnings.push({ code: 'OUTLINES_DROPPED', docId: pageSpec.sourceDocId });
                 }
               } catch {
                 // ignore

@@ -23,10 +23,9 @@ import { expectRendersOncePerTile, expectSharpAt, openViaInput } from '../helper
  * expected failure with `test.fail()`. The task that fixes a bug removes its
  * marker (H1–H4). Runs in the `metrics` project (needs window.__ALLPDF_DEBUG__).
  *
- * Set H0_UNMARKED=1 to run without the expected-failure markers and see the
- * raw assertion failures.
+ * Since H4 every bug of this list is fixed and no marker is left (the H0_UNMARKED
+ * switch went with the last one).
  */
-const MARK = !process.env.H0_UNMARKED;
 
 const toolbarPageCount = (page: Page) => page.getByTestId('page-count');
 
@@ -137,7 +136,7 @@ test.describe('H0 bug confirmation (expected failures)', () => {
   });
 
   test('e) merging a broken file shows an error message to the user [H4]', async ({ page }) => {
-    test.fail(MARK, 'H0 confirmed bug e: merge failure only goes to console.error (PdfViewer.tsx:369)');
+    // Fixed in H4 (error toast): the expected-failure marker is removed
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
