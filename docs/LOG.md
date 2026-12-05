@@ -1059,3 +1059,61 @@ Independent review of `ba31ff7..df5be75` (a separate agent; it read the code, ra
 Not re-measured by the reviewer (the builder's figures only): the worker heap rounds and the CPU 6× measurements.
 
 After the fixes: `pnpm check` clean, unit 162 / 162, e2e 85 / 85. Bundle `index` 330.65 kB (102.67 kB gzip), `pdf.worker` 9.69 kB.
+
+## Phase 1H / H5: PWA, offline and basic security (`branch: phase-1h`)
+
+Commits:
+| Commit | Content |
+|---|---|
+| `50509dc` | demo button and test PDF generator in the dev server only |
+| `5af62ab` | `disableJS()` for every opened document |
+| `44d5145` | PWA icons |
+| `96a32a5` | the engine's WASM cached at first use; offline e2e |
+| `53743f5` | Content-Security-Policy; no request to another origin |
+| (this commit) | LOG, PLAN status |
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| e2e: first load → network cut → reload → open and export a PDF | Pass | `offline.spec.ts`: the test serves `dist` itself and stops its server (nothing answers for the page, the workers or the service worker); then reload, open a mixed-size file (A4 portrait, A4 landscape, A5), a tile is drawn, export downloads a PDF. A second case opens the first file before the service worker is ready |
+| Production bundle has no code from `tests/` | Pass | `no-test-code-in-src.test.ts` (no file in `src` refers to `tests/`); `prod-bundle.spec.ts` (no generator chunk, no demo button, `?synthetic=3` opens nothing). The build lost the `synthetic-pdf` chunk (92.5 kB) and its worker |
+| e2e: no request leaves the origin | Pass | `csp.spec.ts`: every request of a whole session (open, zoom, rotate, merge, help, split, export, service worker install) is same-origin; no CSP violation |
+| Performance: the WASM (10.4 MB) is cached at first use, not at install | Pass | `offline.spec.ts`: no `.wasm` request until a file is opened; precache is 12 entries, 433 KiB, without the WASM |
+| Icons `pwa-192.png`, `pwa-512.png` | Done | drawn by `scripts/build-icons.mjs` with MuPDF; two runs give identical files |
+| `disableJS()` at every open | Pass | `worker-disable-js.test.ts`: once per open, before the password check; `enableJS` never |
+| Content-Security-Policy in `public/_headers` | Done | `security-headers.test.ts`; `vite preview` sends the file's headers, so all 90 e2e tests run under the policy |
+
+### Decisions
+- **Where the WASM is cached.** The service worker answers `.wasm` CacheFirst from the cache `allpdf-wasm`. The PDF worker also puts the WASM it fetched into that cache once MuPDF has loaded (`src/workers/wasm-cache.ts`), because on a first visit the service worker usually does not control the page yet when the first file is opened: the fetch would bypass it and the app would not work offline after that visit. Without that fill the second offline case fails; without the service worker route both fail.
+- **The second fetch.** Filling the cache fetches the WASM URL again (`cache.add`). With normal cache headers on hashed assets the browser answers it from its HTTP cache; where the host sends none, the first visit downloads the WASM twice. Not measured on a real host.
+- **`import.meta.env.DEV`** gates the dev tools, as PLAN says. `vite build --mode metrics` is not DEV, so the metrics build has no demo tools either; no test needs them.
+- **CSP.** `style-src` allows inline because React writes `style` attributes and two `<style>` elements exist (`index.html`, the spinner). Everything else is `'self'`; scripts may compile WebAssembly (`'wasm-unsafe-eval'`) but not eval. The dev server does not send the CSP (hot reload uses inline script).
+
+### Files
+- New: `src/dev/DevTools.tsx`, `src/workers/wasm-cache.ts`, `src/shared/cache-names.ts`, `src/shared/headers-file.ts`, `src/vite-env.d.ts`, `scripts/build-icons.mjs`, `public/pwa-192.png`, `public/pwa-512.png`, `tests/e2e/offline.spec.ts`, `tests/e2e/csp.spec.ts`, `tests/helpers/static-server.ts`, and unit tests `no-test-code-in-src`, `worker-disable-js`, `wasm-cache`, `security-headers`.
+- Moved: `tests/helpers/synthetic-pdf.ts` → `src/dev/synthetic-pdf.ts` (the old path re-exports it), `src/workers/synthetic.worker.ts` → `src/dev/synthetic.worker.ts`.
+- Changed: `vite.config.ts`, `public/_headers`, `src/app/App.tsx`, `src/workers/pdf.worker.ts`, the perf probes (import path; `viewer-scroll-probe.mjs` opens by file input).
+
+### Existing tests changed
+- Nine e2e specs opened `/?synthetic=N` on the production build (`app-shell-ux`, `dialogs-and-keys`, `export-save` ×2, `help-keys`, `merge-split`, `page-operations`, `thumbnails`, `viewer`). They now open the same file (same generator, 612 × 792 blank pages) through the file input with `openBlankPdf`. Their assertions are unchanged, except:
+  - `export-save.spec.ts`: the opened file has a name now (`เอกสาร.pdf`), so the expected export name is `เอกสาร_แก้ไข.pdf` (H4 rule) instead of `เอกสาร_ส่งออก.pdf`. The NFC check is unchanged.
+- `open-flow.spec.ts` (focus returns after the password dialog): starts from the Open button instead of the demo button.
+- `viewer.spec.ts` at CPU 4× after the change: 5/5.
+
+### Behaviour changes a user can notice
+- No "100-page demo" button and no `?synthetic=N` on the deployed site.
+- "Open PDF" in the header is a real button: reachable with Tab, opens the file chooser with Enter or Space.
+- After one visit in which a PDF was opened, the site works without a network.
+
+### Bundle (production)
+- `index` 329.91 kB (102.38 kB gzip); `pdf.worker` 10.10 kB (was 9.69 kB); the `synthetic-pdf` chunk (92.5 kB) and `synthetic.worker` are gone.
+- Precache: 12 entries, 433 KiB.
+
+### Not checked
+- A real host: that `_headers` is applied as written, and the cache headers it sends for `/assets/*`.
+- Installing the PWA on a phone or desktop (the icons were looked at as files only), other browsers.
+- Updating from one deployed version to the next while offline copies exist (old WASM files are removed by the cache fill; not tested across two real builds).
+- A PDF that actually carries JavaScript: no such file is in the corpus. MuPDF does not run scripts unless asked; the test checks that the switch is set, not that a script is blocked.
+
+### Dependencies Added
+- None.
