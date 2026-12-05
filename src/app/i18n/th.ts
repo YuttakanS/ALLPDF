@@ -119,7 +119,6 @@ export const th = {
   'app.tagline': 'ประมวลผลบนเบราว์เซอร์ 100%',
   'app.isolated': 'Isolated:',
   'app.open': 'เปิดไฟล์ PDF',
-  'app.demo100': 'ตัวอย่าง 100 หน้า',
   'app.loading': 'กำลังเปิดเอกสาร...',
   'open.dismiss': 'ปิดข้อความ',
 

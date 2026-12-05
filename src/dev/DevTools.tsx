@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect } from 'react';
-import { useI18n } from '../app/i18n';
 import type { DocumentOpener } from '../app/state/document-opener';
 import type { SyntheticReply, SyntheticRequest } from './synthetic.worker';
 
@@ -33,7 +32,6 @@ function createSyntheticInWorker(options: SyntheticRequest): Promise<ArrayBuffer
 }
 
 const DevTools: React.FC<{ opener: DocumentOpener }> = ({ opener }) => {
-  const { t } = useI18n();
   const loadSynthetic = useCallback(
     (pageCount: number) =>
       opener.open({
@@ -63,7 +61,8 @@ const DevTools: React.FC<{ opener: DocumentOpener }> = ({ opener }) => {
         fontSize: '0.9rem',
       }}
     >
-      {t('app.demo100')}
+      {/* Dev server only: not a translated text, so nothing of it ships */}
+      100-page demo
     </button>
   );
 };

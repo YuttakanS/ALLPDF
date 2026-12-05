@@ -61,6 +61,8 @@ test('production build has no demo button, no test PDF generator and ignores ?sy
       'load-synthetic-100-btn',
       'synthetic.worker',
       'synthetic-pdf',
+      // Review of H5: the button's label was left in the translations
+      '100-page demo',
       'PDFObject.Null',
     ]) {
       expect(body.includes(marker), `${path} contains ${marker}`).toBe(false);

@@ -121,7 +121,6 @@ export const en: Record<TranslationKey, string> = {
   'app.tagline': 'Processed 100% in your browser',
   'app.isolated': 'Isolated:',
   'app.open': 'Open PDF',
-  'app.demo100': '100-page demo',
   'app.loading': 'Opening document...',
   'open.dismiss': 'Dismiss',
 
