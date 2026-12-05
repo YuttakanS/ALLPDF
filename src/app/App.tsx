@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { PdfDocument } from '../engine';
 import { I18nProvider } from './i18n';
+import { DocumentOpener, type OpenerState } from './state/document-opener';
 import { SessionStore, SessionStoreContext } from './state/session-store';
 import { PdfViewer } from './viewer';
 
@@ -17,35 +17,33 @@ export const AppContent: React.FC = () => {
     setSession(store.getState().session);
     return store.subscribe(() => setSession(store.getState().session));
   }, [store]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [opener] = useState(() => new DocumentOpener(store));
+  const [openState, setOpenState] = useState<OpenerState>(() => opener.getState());
+  useEffect(() => {
+    setOpenState(opener.getState());
+    return opener.subscribe(() => setOpenState(opener.getState()));
+  }, [opener]);
+  const isLoading = openState.status === 'loading';
+  const errorMsg =
+    openState.status === 'error'
+      ? openState.error instanceof Error
+        ? openState.error.message
+        : String(openState.error)
+      : null;
 
   // Every opened file starts a new session: the store ends the old one (page model,
   // selection, undo history, tile and thumbnail caches) and closes all of its
   // documents in the worker. A file that fails to open leaves the current session.
-  const openDocument = useCallback(
-    (pdf: PdfDocument, name: string | null) => {
-      void store.openSession(pdf, name);
-    },
-    [store]
-  );
-
   const loadSynthetic = useCallback(
-    async (pageCount: number) => {
-      setIsLoading(true);
-      setErrorMsg(null);
-      try {
-        const { createSyntheticPdf } = await import('../../tests/helpers/synthetic-pdf');
-        const buffer = createSyntheticPdf({ pageCount, width: 612, height: 792 });
-        const pdf = await PdfDocument.open(buffer);
-        openDocument(pdf, null);
-      } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : String(err));
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [openDocument]
+    (pageCount: number) =>
+      opener.open({
+        name: null,
+        read: async () => {
+          const { createSyntheticPdf } = await import('../../tests/helpers/synthetic-pdf');
+          return createSyntheticPdf({ pageCount, width: 612, height: 792 });
+        },
+      }),
+    [opener]
   );
 
   useEffect(() => {
@@ -57,28 +55,16 @@ export const AppContent: React.FC = () => {
     if (syntheticCount) {
       const count = parseInt(syntheticCount, 10);
       if (!isNaN(count) && count > 0) {
-        loadSynthetic(count);
+        void loadSynthetic(count);
       }
     }
   }, [loadSynthetic]);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      const buffer = await file.arrayBuffer();
-      const pdf = await PdfDocument.open(buffer);
-      openDocument(pdf, file.name);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsLoading(false);
-    }
+    void opener.open({ name: file.name, read: () => file.arrayBuffer() });
   };
-
   return (
     <div
       style={{
