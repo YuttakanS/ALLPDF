@@ -18,7 +18,7 @@ describe('H0: synthetic content PDF generator', () => {
     const parsed = JSON.parse(text) as { blocks: Array<{ type: string }> };
     expect(parsed.blocks.some((b) => b.type === 'image')).toBe(true);
 
-    const plain = page.toStructuredText().asText();
+    const plain = page.toStructuredText('').asText();
     expect(plain).toContain('DOC-A - Page 2 of 3');
     expect(plain.split('\n').filter((l) => l.trim().length > 0).length).toBeGreaterThan(30);
 
@@ -61,7 +61,7 @@ describe('H0: synthetic content PDF generator', () => {
 
     const blank = new mupdf.PDFDocument(createSyntheticPdf({ pageCount: 2 }));
     expect(blank.countPages()).toBe(2);
-    expect(blank.loadPage(0).toStructuredText().asText().trim()).toBe('');
+    expect(blank.loadPage(0).toStructuredText('').asText().trim()).toBe('');
   });
 
   it('builds 100 and 500 page files', () => {
