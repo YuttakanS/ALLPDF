@@ -3,6 +3,7 @@ import { PdfDocument } from '../../engine';
 import { saveOrDownloadPdf } from '../../engine/export';
 import { downloadFile, executeSplit, type SplitGroup, type SplitOutput } from '../../engine/split';
 import type { DocExportPagesResult, PageExportSpec } from '../../shared/protocol';
+import { errorMessage } from '../errors/error-messages';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import { MAX_FILE_BYTES, MAX_SESSION_BYTES } from '../../shared/limits';
@@ -61,6 +62,20 @@ function isLive(store: SessionStore, session: Session): () => boolean {
   return () => store.session === session;
 }
 
+/**
+ * Phase 1H / H4: default name of the exported file, from the name of the opened file:
+ * `รายงาน.pdf` -> `รายงาน_แก้ไข.pdf`. A document without a file name gets the default.
+ */
+export function exportFileName(sourceName: string | null, t: Translate): string {
+  const base = (sourceName ?? '').replace(/\.pdf$/i, '').trim();
+  return base ? `${base}_${t('export.editedSuffix')}.pdf` : `${t('export.defaultName')}.pdf`;
+}
+
+/** Name of the session's opened file for messages. */
+function primaryName(store: SessionStore, session: Session, t: Translate): string {
+  return store.getState().docMeta[session.primaryDoc.docId]?.name ?? t('doc.untitled');
+}
+
 export function createViewerCommands(
   store: SessionStore,
   t: Translate,
@@ -99,7 +114,10 @@ export function createViewerCommands(
       try {
         for (const file of list) {
           // H1b.1: also PDFs without a .pdf name or MIME type (checked by header)
-          if (!(await looksLikePdf(file))) continue;
+          if (!(await looksLikePdf(file))) {
+            if (live()) store.showToast(t('toast.mergeNotPdf', { name: file.name }), 'error');
+            continue;
+          }
           if (!live()) return;
           // H3: refused before the bytes are read, with the reason; the next file goes on
           const mb = (bytes: number) => Math.ceil(bytes / (1024 * 1024));
@@ -114,9 +132,18 @@ export function createViewerCommands(
             store.showToast(t('toast.totalTooLarge', { name: file.name, max: mb(MAX_SESSION_BYTES) }), 'warning');
             continue;
           }
-          const buffer = await file.arrayBuffer();
-          if (!live()) return;
-          const newDoc = await deps.openMergeDocument(buffer, session.primaryDoc);
+          let newDoc: PdfDocument;
+          try {
+            const buffer = await file.arrayBuffer();
+            if (!live()) return;
+            newDoc = await deps.openMergeDocument(buffer, session.primaryDoc);
+          } catch (err) {
+            // H4: say which file failed and why; the other files still merge
+            if (!live()) return;
+            console.error('Failed to open PDF for merge:', err);
+            store.showToast(t('toast.mergeFailed', { name: file.name, reason: errorMessage(err, t) }), 'error');
+            continue;
+          }
           if (!live()) {
             // A new file replaced this session while the merge was loading
             await newDoc.close();
@@ -130,7 +157,10 @@ export function createViewerCommands(
           store.showToast(t('toast.mergeSuccess', { count: newDoc.pageCount }), 'success');
         }
       } catch (err) {
-        if (live()) console.error('Failed to open PDF for merge:', err);
+        if (live()) {
+          console.error('Failed to merge:', err);
+          store.showToast(t('toast.mergeFailed', { name: '', reason: errorMessage(err, t) }), 'error');
+        }
       } finally {
         if (live()) store.setBusy(false);
       }
@@ -144,13 +174,22 @@ export function createViewerCommands(
       const session = store.session;
       if (!session) return;
       const live = isLive(store, session);
+      const name = primaryName(store, session, t);
       store.setBusy(true, t('progress.loading'));
       try {
         const output = await deps.runSplit(session.primaryDoc, selectActivePages(store.getState()), groups);
         // The user opened another file meanwhile: drop the old document's result
-        if (!live()) return;
+        if (!live()) {
+          // H4: and say so in the file that is open now
+          if (store.session) store.showToast(t('toast.splitCancelled', { name }), 'warning');
+          return;
+        }
         deps.download(output);
         store.showToast(t('toast.splitSuccess'), 'success');
+      } catch (err) {
+        if (!live()) return;
+        console.error('Failed to split PDF:', err);
+        store.showToast(t('toast.splitFailed', { reason: errorMessage(err, t) }), 'error');
       } finally {
         if (live()) store.setBusy(false);
       }
@@ -159,8 +198,15 @@ export function createViewerCommands(
     exportPdf: async () => {
       const session = store.session;
       const active = selectActivePages(store.getState());
-      if (!session || active.length === 0) return;
+      if (!session) return;
+      if (active.length === 0) {
+        // H4: before, the button did nothing and said nothing
+        store.showToast(t('toast.exportNoPages'), 'warning');
+        return;
+      }
       const live = isLive(store, session);
+      const name = primaryName(store, session, t);
+      const sourceName = store.getState().docMeta[session.primaryDoc.docId]?.name ?? null;
 
       store.setBusy(true, t('progress.loading'));
       const specs: PageExportSpec[] = active.map((p) => ({
@@ -171,13 +217,20 @@ export function createViewerCommands(
       try {
         const result = await deps.exportPages(session.primaryDoc, specs);
         // The user opened another file meanwhile: drop the old document's result
-        if (!live()) return;
+        if (!live()) {
+          // H4: and say so in the file that is open now
+          if (store.session) store.showToast(t('toast.exportCancelled', { name }), 'warning');
+          return;
+        }
         store.setExportWarnings(result.warnings && result.warnings.length > 0 ? result.warnings : null);
-        await deps.saveExport(result.buffer, 'เอกสาร_ส่งออก.pdf');
+        await deps.saveExport(result.buffer, exportFileName(sourceName, t));
         // H1b.1: the save (e.g. the browser's save dialog) may outlast the session
         if (live()) store.showToast(t('toast.exportSuccess'), 'success');
       } catch (err) {
-        if (live()) console.error('Failed to export PDF:', err);
+        if (live()) {
+          console.error('Failed to export PDF:', err);
+          store.showToast(t('toast.exportFailed', { reason: errorMessage(err, t) }), 'error');
+        }
       } finally {
         if (live()) store.setBusy(false);
       }

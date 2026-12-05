@@ -130,7 +130,7 @@ export function initialViewerState(): ViewerState {
 }
 
 export const TOAST_DURATION_MS = 3000;
-/** Warnings say why something did not happen: they stay long enough to be read */
+/** Warnings and errors say why something did not happen: they stay long enough to be read */
 export const WARNING_TOAST_DURATION_MS = 8000;
 
 export class SessionStore {
@@ -617,7 +617,7 @@ export class SessionStore {
     const timer = setTimeout(() => {
       this.toastTimers.delete(timer);
       this.dismissToast(id);
-    }, type === 'warning' ? WARNING_TOAST_DURATION_MS : TOAST_DURATION_MS);
+    }, type === 'warning' || type === 'error' ? WARNING_TOAST_DURATION_MS : TOAST_DURATION_MS);
     this.toastTimers.add(timer);
   }
 

@@ -4,7 +4,7 @@ import { Icon } from './icons';
 export interface ToastItem {
   id: string;
   message: string;
-  type?: 'info' | 'success' | 'warning';
+  type?: 'info' | 'success' | 'warning' | 'error';
 }
 
 export interface ToastContainerProps {
@@ -31,8 +31,10 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
     >
       {toasts.map((toast) => {
         const bgColor =
-          toast.type === 'warning'
-            ? '#323232'
+          toast.type === 'error'
+            ? '#8c1d18'
+            : toast.type === 'warning'
+              ? '#323232'
             : toast.type === 'success'
               ? '#1e4620'
               : '#202124';
@@ -41,6 +43,8 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
           <div
             key={toast.id}
             data-testid="toast-message"
+            data-toast-type={toast.type ?? 'info'}
+            role={toast.type === 'error' ? 'alert' : 'status'}
             style={{
               backgroundColor: bgColor,
               color: '#ffffff',

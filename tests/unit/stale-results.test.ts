@@ -52,12 +52,13 @@ async function switchToSessionB(store: SessionStore): Promise<PdfDocument> {
   return docB;
 }
 
-function expectSessionBUntouched(store: SessionStore, docB: PdfDocument) {
+/** `toasts`: H4 lets a dropped export or split say so in the new session; nothing else may change */
+function expectSessionBUntouched(store: SessionStore, docB: PdfDocument, toasts: string[] = []) {
   const state = store.getState();
   expect(store.session?.primaryDoc).toBe(docB);
   expect(state.isBusy).toBe(true);
   expect(state.busyMessage).toBe('B is busy');
-  expect(state.toasts).toHaveLength(0);
+  expect(state.toasts.map((x) => x.message)).toEqual(toasts);
   expect(state.exportWarnings).toBeNull();
   expect([...state.docs.keys()]).toEqual([docB.docId]);
   expect(selectActivePageCount(state)).toBe(4);
@@ -149,7 +150,7 @@ describe('H1a.1: async commands of an old session', () => {
     await exporting;
 
     expect(saveExport).not.toHaveBeenCalled();
-    expectSessionBUntouched(store, docB);
+    expectSessionBUntouched(store, docB, ['toast.exportCancelled']);
     expect(getActiveDocCount()).toBe(base + 1);
   });
 
@@ -205,7 +206,7 @@ describe('H1a.1: async commands of an old session', () => {
     await splitting;
 
     expect(download).not.toHaveBeenCalled();
-    expectSessionBUntouched(store, docB);
+    expectSessionBUntouched(store, docB, ['toast.splitCancelled']);
     expect(getActiveDocCount()).toBe(base + 1);
   });
 });
