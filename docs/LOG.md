@@ -1117,3 +1117,75 @@ Commits:
 
 ### Dependencies Added
 - None.
+
+## Phase 1H / H6: Documents and leftover code (`branch: phase-1h`)
+
+Commits:
+| Commit | Content |
+|---|---|
+| `1c712d3` | CONTRACTS rewritten from the code, checked by a unit test |
+| `33226a5` | Phase 0 spike workers and their types removed |
+| `75a922f` | R7a wording, TASKS ticked, LOG links relative |
+| `11ff3e6` | `.gitattributes` (LF everywhere), `.prettierignore` (documents) |
+| `1caa72f` | the whole repository formatted with prettier, nothing else in the commit |
+| `a575b78` | `prettier --check` in `pnpm check` and in CI |
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| `prettier --check .` passes and CI runs it | Pass | `pnpm format:check`: "All matched files use Prettier code style!"; step "Check Formatting (prettier)" in `ci.yml`; first in `pnpm check` |
+| No field name in CONTRACTS that is not in `protocol.ts` | Pass | `tests/unit/contracts.test.ts`: every listed type exists with exactly the listed fields, all 7 actions are covered, error codes and the public members of `PdfDocument` match. It failed 4 / 4 on the old documents |
+| `pnpm check` passes | Pass | format, lint, typecheck, unit 192 / 192 |
+| R7a | Done | `docs/BRIEF.md` has the approved wording; `docs/ARCHITECTURE.md` says the same; `README.md` not changed (PLAN: only when R7c is live) |
+| `docs/TASKS.md` ticked | Done | Phase 0, Phase 1 and the 1H items |
+| LOG links to `D:/_Projects/ALLPDF` | Done | 10 links made relative |
+| Spike files | Removed | `mupdf.worker.ts`, `roundtrip.worker.ts`, `shared/types.ts`: nothing imported them |
+
+### Decisions and deviations
+- **Documents are not formatted by prettier** (`*.md` in `.prettierignore`). Prettier pads every table to its widest cell; `PLAN.md` and `docs/LOG.md` have wide tables with Thai text and would become unreadable in a diff. `prettier --check .` passes with that exception, which is a narrower reading of "the whole repo" than PLAN's wording.
+- **`.gitattributes`: `* text=auto eol=lf`.** The repository already held LF only; on Windows the working copy had CRLF in 43 files, which `prettier --check` reports as wrong. With LF in every working copy the check gives the same answer locally and in CI.
+- **Format commit**: 90 files, made by `prettier --write .` run until nothing changed (four files needed a second pass). `pnpm check` and all 90 e2e tests pass on the formatted tree.
+- **Not done, was noted for H6 in the H4 log**: the split dialog's validation messages stay as Thai + English pairs in `range-parser.ts`. `merge-split.spec.ts` (Phase 1) asserts that both languages are shown, so the bilingual message is the specified behaviour there, not a leftover.
+
+### Dependencies Added
+- None.
+
+## Phase 1H / H7: Thai test corpus (`branch: phase-1h`)
+
+Commit `73772db`.
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| Running the script again gives the same files | Pass | `tests/unit/corpus.test.ts`: a fresh build equals the 12 committed files byte for byte and the committed manifest; a second build in the same process gives the same hashes. Also run twice from the command line and compared |
+| Every file has an entry in MANIFEST | Pass | same test: the PDFs in the folder and the manifest's list are the same set; each entry has a source, a license and the answer text |
+
+### The files (`test-corpus/public`, 741 kB together)
+| File | For |
+|---|---|
+| `thai-embedded-subset.pdf` | Thai font embedded as a subset, correct ToUnicode; A4 portrait + landscape |
+| `thai_embedded_sample.pdf` | the file of `export-roundtrip.test.ts` (Thai title, Letter portrait, Letter landscape with `/Rotate 90`) |
+| `thai-not-embedded.pdf` | font named, not embedded |
+| `thai-tounicode-missing.pdf` | no ToUnicode map |
+| `thai-tounicode-wrong.pdf` | a well-formed ToUnicode map that is wrong |
+| `thai-pua-glyphs.pdf` | extraction gives Private Use Area code points (U+F700–F71A) |
+| `thai-scanned.pdf` | a picture of the text page (150 dpi, grey), no text: known answer for OCR |
+| `thai-form.pdf` | two text fields and a check box |
+| `thai-annotations.pdf` | a highlight and a note with Thai contents |
+| `thai-password.pdf` | protected (password in the manifest) |
+| `mixed-sizes.pdf` | seven sizes and rotations |
+| `pages-2000.pdf` | 2,000 pages, portrait and landscape in turn (573 kB) |
+
+### Found and fixed
+- **`thai_embedded_sample.pdf` embedded Tahoma.** The file committed in Phase 1 (`db0dfab`, 952 kB) carried the whole Tahoma font, which is not a free font; the corpus rule and the folder's README forbid that. The script makes the file again with Sarabun and the properties the round-trip test checks; that test passes unchanged. **The old file is still in the git history** (history is not rewritten here; removing it from history is a decision for the owner).
+
+### Limits
+- **No shaping.** Text is placed glyph by glyph from the font's character map. Marks over tall consonants are not moved as a shaper would move them. The extracted text is right; the picture is what an unshaped layout gives.
+- **PUA file**: the PUA code points are in the ToUnicode map only; the glyphs drawn are the normal ones. An old font would also draw the shifted glyph variants.
+- **Scanned file**: a clean rendering, not a real scan (no skew, noise or paper).
+- **Protected file**: RC4 128 bit, chosen because it has no random part. MuPDF writes a random second document identifier on every save; the script overwrites it in the saved bytes with a fixed value of the same length.
+- **Not embedded file**: its glyph ids are Sarabun's, so a viewer that substitutes another font may draw other glyphs. The ToUnicode map is right.
+- No file with a font subset whose ToUnicode is damaged at the stream level (truncated, bad syntax); "wrong" here means well-formed and false.
+
+### Dependencies Added
+- No package. Asset: `test-corpus/fonts/Sarabun-Regular.ttf` (90 kB, SIL Open Font License 1.1, from `github.com/google/fonts`, `ofl/sarabun`), with `OFL.txt`. Used by the corpus script only; not shipped in the app.

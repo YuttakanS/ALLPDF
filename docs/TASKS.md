@@ -5,7 +5,7 @@
 - [x] COOP/COEP isolation & Web Worker / WASM configuration
 - [x] Smoke tests (Intl Thai segmentation, Worker round-trip with Transferable, MuPDF spike, Playwright crossOriginIsolated)
 - [x] Phase 0 Architecture specifications & typed contracts (`docs/CONTRACTS`, checked against the code since 1H / H6)
-- [ ] Curate synthetic Thai test corpus (public domain / synthetic PDFs covering edge cases) — 1H / H7
+- [x] Curate synthetic Thai test corpus (public domain / synthetic PDFs covering edge cases) — 1H / H7 (`pnpm corpus`, `test-corpus/public/MANIFEST.json`)
 
 ## Phase 1: Viewer & Basic Manipulation
 - [x] Tile rendering engine with virtualization
@@ -18,8 +18,8 @@
 - [x] H3 Memory and lifecycle
 - [x] H4 Errors and UX
 - [ ] H5 PWA, offline and basic security — built, in review
-- [ ] H6 Documents and leftover code — in progress
-- [ ] H7 Thai test corpus
+- [ ] H6 Documents and leftover code — built, in review
+- [ ] H7 Thai test corpus — built, in review
 
 ## Phase 1.5: Thai Text Foundation
 - [ ] HarfBuzz WASM shaping integration
