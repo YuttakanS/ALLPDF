@@ -51,6 +51,7 @@ interface WorkerMetricsState {
   tileRenderCounts: Map<string, number>;
   tileRenderMsTotal: number;
   tileRenderMsMax: number;
+  docOpens: number;
   thumbnailRenders: number;
   thumbnailRenderMsTotal: number;
   workerInFlight: number;
@@ -63,6 +64,7 @@ function createWorkerMetricsState(): WorkerMetricsState {
     tileRenderCounts: new Map(),
     tileRenderMsTotal: 0,
     tileRenderMsMax: 0,
+    docOpens: 0,
     thumbnailRenders: 0,
     thumbnailRenderMsTotal: 0,
     workerInFlight: 0,
@@ -104,6 +106,7 @@ function metricsSnapshot(reset: boolean): WorkerMetricsSnapshot {
     tileRenderCounts: Object.fromEntries(m.tileRenderCounts),
     tileRenderMsTotal: Math.round(m.tileRenderMsTotal * 10) / 10,
     tileRenderMsMax: Math.round(m.tileRenderMsMax * 10) / 10,
+    docOpens: m.docOpens,
     thumbnailRenders: m.thumbnailRenders,
     thumbnailRenderMsTotal: Math.round(m.thumbnailRenderMsTotal * 10) / 10,
     // The DEBUG_METRICS request itself is in flight while the snapshot is taken.
@@ -162,6 +165,7 @@ export async function processWorkerRequest(
         }
 
         activeDocs.set(payload.docId, doc);
+        if (__ALLPDF_METRICS__ && metrics) metrics.docOpens++;
         const pageCount = doc.countPages();
 
         const result: DocOpenResult = {

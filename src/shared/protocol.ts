@@ -123,6 +123,8 @@ export interface DebugMetricsPayload {
 export interface WorkerMetricsSnapshot {
   /** Documents currently held open in the worker. */
   activeDocCount: number;
+  /** Successful DOC_OPEN requests since the last reset. */
+  docOpens: number;
   /** Total PAGE_RENDER_TILE requests rendered (not cancelled, not cached). */
   tileRenders: number;
   /** Render count per tile key `docId|p<page>|x<pt>|y<pt>|s<scale>|<w>x<h>`. */
