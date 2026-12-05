@@ -524,12 +524,23 @@ export async function processWorkerRequest(
 
       case 'DOC_CLOSE': {
         const payload = request.payload as DocClosePayload;
+        const closing = activeDocs.get(payload.docId);
         activeDocs.delete(payload.docId);
 
         try {
           mupdf.emptyStore();
         } catch {
           // ignore cache clearing error on close
+        }
+        // H3: free the document now. Before, it was left to the garbage collector's
+        // finalizer, so the WebAssembly heap kept a closed file for an unknown time.
+        // The queue runs one request at a time: nothing else is using the document.
+        if (closing) {
+          try {
+            closing.destroy();
+          } catch (err) {
+            console.error('Failed to free a closed document:', err);
+          }
         }
 
         const result: DocCloseResult = {
