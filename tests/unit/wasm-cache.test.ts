@@ -48,6 +48,16 @@ describe('H5: keepWasmCached', () => {
     expect([...f.urls]).toEqual([WASM]);
   });
 
+  it('keeps the WASM of another module: only earlier versions of the same file are removed', async () => {
+    // Review of H5: the service worker puts every .wasm into this cache. Deleting
+    // "everything but mine" would remove a second engine each time this worker starts
+    const other = 'https://app.example/assets/hb-subset-ZZZZ9999.wasm';
+    const old = 'https://app.example/assets/mupdf-wasm-OLD00000.wasm';
+    const f = fakeStorage([other, old]);
+    expect(await keepWasmCached([WASM], f.storage)).toBe(WASM);
+    expect([...f.urls].sort()).toEqual([other, WASM].sort());
+  });
+
   it('does nothing when no .wasm was fetched', async () => {
     const f = fakeStorage();
     expect(
