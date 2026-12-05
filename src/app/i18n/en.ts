@@ -34,7 +34,7 @@ export const en: Record<TranslationKey, string> = {
   'sidebar.primaryDoc': 'Primary Document',
 
   // Split dialog
-  'split.title': '✂ Split PDF Document',
+  'split.title': 'Split PDF Document',
   'split.tabRanges': 'Page Ranges',
   'split.tabEveryN': 'Every N Pages',
   'split.tabSelected': 'Selected Pages ({count})',
@@ -51,7 +51,7 @@ export const en: Record<TranslationKey, string> = {
   'split.processing': 'Processing...',
 
   // Help Dialog
-  'help.title': 'ℹ️ Guide & Keyboard Shortcuts',
+  'help.title': 'Guide & Keyboard Shortcuts',
   'help.close': 'Close',
   'help.navigationCategory': 'View & Zoom',
   'help.zoomIn': 'Zoom In (+)',
@@ -79,7 +79,7 @@ export const en: Record<TranslationKey, string> = {
 
   // Progress & Warnings
   'progress.loading': 'Processing...',
-  'warning.prefix': '⚠️ Warning:',
+  'warning.prefix': 'Warning:',
 
   // Errors (Phase 1H / H1b: one message per error code in src/shared/errors.ts)
   'error.EncryptedNeedsPassword': 'This file is password-protected. Enter the password to open it.',

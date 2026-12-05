@@ -5,9 +5,32 @@ import { DocumentOpener, choosePdfToOpen, type OpenerState } from './state/docum
 import { SessionStore, SessionStoreContext } from './state/session-store';
 import { PdfViewer } from './viewer';
 import { DropZone } from './viewer/DropZone';
+import type { SyntheticReply, SyntheticRequest } from '../workers/synthetic.worker';
+import { Icon } from './viewer/icons';
 
 // Loaded only when a protected file is opened
 const PasswordDialog = lazy(() => import('./viewer/PasswordDialog'));
+
+/**
+ * Builds the synthetic demo/test PDF in its own short-lived worker (H2b.1): on the
+ * main thread it was a long task right after the page loaded.
+ */
+function createSyntheticInWorker(options: SyntheticRequest): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('../workers/synthetic.worker.ts', import.meta.url), { type: 'module' });
+    const done = () => worker.terminate();
+    worker.onmessage = (event: MessageEvent<SyntheticReply>) => {
+      done();
+      if (event.data.ok) resolve(event.data.buffer);
+      else reject(new Error(event.data.error));
+    };
+    worker.onerror = (event) => {
+      done();
+      reject(new Error(event.message || 'synthetic PDF worker failed'));
+    };
+    worker.postMessage(options);
+  });
+}
 
 /** Inputs, text areas and editable content accept dropped text */
 function isTextField(target: EventTarget | null): boolean {
@@ -69,10 +92,7 @@ export const AppContent: React.FC = () => {
     (pageCount: number) =>
       opener.open({
         name: null,
-        read: async () => {
-          const { createSyntheticPdf } = await import('../../tests/helpers/synthetic-pdf');
-          return createSyntheticPdf({ pageCount, width: 612, height: 792 });
-        },
+        read: () => createSyntheticInWorker({ pageCount, width: 612, height: 792 }),
       }),
     [opener]
   );
@@ -135,7 +155,6 @@ export const AppContent: React.FC = () => {
         flexDirection: 'column',
         height: '100vh',
         width: '100vw',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
         margin: 0,
       }}
     >
@@ -235,7 +254,7 @@ export const AppContent: React.FC = () => {
             aria-label={t('open.dismiss')}
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
       )}

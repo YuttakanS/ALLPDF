@@ -8,6 +8,7 @@ import {
 } from '../state/selectors';
 import { useSessionSelector, useSessionStore } from '../state/session-store';
 import { useViewerCommands } from '../state/use-viewer-commands';
+import { Icon } from './icons';
 
 export interface ToolbarProps {
   /** Opens the hidden file input used for merging */
@@ -87,7 +88,7 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
           cursor: 'pointer',
         }}
       >
-        ☰ {t('toolbar.toggleSidebar')}
+        <Icon name="menu" /> {t('toolbar.toggleSidebar')}
       </button>
 
       {/* Zoom controls */}
@@ -116,7 +117,7 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
           title={t('toolbar.undo')}
           style={{ padding: '4px 8px', cursor: canUndo ? 'pointer' : 'not-allowed', opacity: canUndo ? 1 : 0.5 }}
         >
-          ↶ {t('toolbar.undo')}
+          <Icon name="undo" /> {t('toolbar.undo')}
         </button>
         <button
           onClick={commands.redo}
@@ -125,17 +126,17 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
           title={t('toolbar.redo')}
           style={{ padding: '4px 8px', cursor: canRedo ? 'pointer' : 'not-allowed', opacity: canRedo ? 1 : 0.5 }}
         >
-          ↷ {t('toolbar.redo')}
+          <Icon name="redo" /> {t('toolbar.redo')}
         </button>
       </div>
 
       {/* Page Operations Actions */}
       <div style={groupStyle}>
         <button onClick={() => commands.rotate(90)} data-testid="rotate-cw-btn" title={t('toolbar.rotateCw')}>
-          ↻ 90°
+          <Icon name="rotateCw" /> 90°
         </button>
         <button onClick={() => commands.rotate(-90)} data-testid="rotate-ccw-btn" title={t('toolbar.rotateCcw')}>
-          ↺ -90°
+          <Icon name="rotateCcw" /> -90°
         </button>
         <button onClick={() => commands.rotate(180)} data-testid="rotate-180-btn" title={t('toolbar.rotate180')}>
           180°
@@ -146,13 +147,13 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
           title={t('toolbar.delete')}
           style={{ color: '#d93025' }}
         >
-          🗑 {t('toolbar.delete')}
+          <Icon name="trash" /> {t('toolbar.delete')}
         </button>
         <button onClick={commands.moveUp} data-testid="move-up-btn" title={t('toolbar.moveUp')}>
-          ↑ {t('toolbar.moveUp')}
+          <Icon name="arrowUp" /> {t('toolbar.moveUp')}
         </button>
         <button onClick={commands.moveDown} data-testid="move-down-btn" title={t('toolbar.moveDown')}>
-          ↓ {t('toolbar.moveDown')}
+          <Icon name="arrowDown" /> {t('toolbar.moveDown')}
         </button>
       </div>
 
@@ -172,7 +173,7 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
             fontWeight: 500,
           }}
         >
-          ➕ {t('toolbar.merge')}
+          <Icon name="plus" /> {t('toolbar.merge')}
         </button>
         <button
           onClick={() => store.setFlag('showSplitDialog', true)}
@@ -188,7 +189,7 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
             fontWeight: 500,
           }}
         >
-          ✂ {t('toolbar.split')}
+          <Icon name="scissors" /> {t('toolbar.split')}
         </button>
         <button
           onClick={() => void commands.exportPdf()}
@@ -204,7 +205,7 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
             fontWeight: 500,
           }}
         >
-          💾 {t('toolbar.export')}
+          <Icon name="save" /> {t('toolbar.export')}
         </button>
       </div>
 
@@ -240,7 +241,7 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
             fontWeight: 600,
           }}
         >
-          🌐 {locale.toUpperCase()}
+          <Icon name="globe" /> {locale.toUpperCase()}
         </button>
       </div>
 

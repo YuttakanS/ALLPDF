@@ -6,6 +6,7 @@ import { countRender } from '../state/render-counters';
 import { selectActivePageIds, selectActivePages, selectDocumentIds } from '../state/selectors';
 import { useSessionSelector, useSessionStore } from '../state/session-store';
 import { useViewerCommands } from '../state/use-viewer-commands';
+import { Icon } from './icons';
 
 export const THUMBNAIL_ITEM_HEIGHT = 170;
 export const THUMBNAIL_WIDTH = 120;
@@ -353,7 +354,7 @@ export const ThumbnailSidebar = memo(function ThumbnailSidebar({
                     color: '#5f6368',
                   }}
                 >
-                  {isCollapsed ? '▶' : '▼'}
+                  <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} />
                 </button>
                 <button
                   data-testid={`remove-doc-${dId}`}
@@ -368,7 +369,7 @@ export const ThumbnailSidebar = memo(function ThumbnailSidebar({
                     color: '#d93025',
                   }}
                 >
-                  🗑
+                  <Icon name="trash" />
                 </button>
               </div>
             </div>

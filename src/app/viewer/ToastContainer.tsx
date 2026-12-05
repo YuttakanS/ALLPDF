@@ -1,4 +1,5 @@
 import React from 'react';
+import { Icon } from './icons';
 
 export interface ToastItem {
   id: string;
@@ -68,7 +69,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
                 lineHeight: 1,
               }}
             >
-              ✕
+              <Icon name="close" />
             </button>
           </div>
         );

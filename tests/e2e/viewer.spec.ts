@@ -4,6 +4,14 @@ test.describe('Sub-task 1.2: Virtualized Tile Renderer & Viewer', () => {
   test('opens a 100-page synthetic PDF, scrolls to end, and asserts virtualization and 60fps responsiveness', async ({
     page,
   }) => {
+    // Optional CPU slowdown to check the long-task budget on a slow machine (H2b.1):
+    // ALLPDF_CPU_THROTTLE=4 pnpm exec playwright test viewer.spec.ts --repeat-each 5
+    const throttle = Number(process.env.ALLPDF_CPU_THROTTLE ?? 1);
+    if (throttle > 1) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+    }
+
     // Navigate to viewer with 100-page synthetic PDF
     const startTime = Date.now();
     await page.goto('/?synthetic=100');
@@ -70,9 +78,13 @@ test.describe('Sub-task 1.2: Virtualized Tile Renderer & Viewer', () => {
       return (window as unknown as { __longTasks: Array<{ duration: number; startTime: number }> }).__longTasks;
     });
 
-    // Report long tasks to console and verify no main-thread stall over 50ms from our code
-    const criticalLongTasks = longTasks.filter((t) => t.duration > 50);
-    expect(criticalLongTasks.length).toBe(0);
+    // No main-thread stall over 50ms. On failure the message lists every long task
+    // (start and duration in ms, page clock) so that a CI log is enough to see where
+    // it fell; tests/perf/viewer-scroll-probe.mjs breaks a task down with a trace.
+    const criticalLongTasks = longTasks
+      .filter((t) => t.duration > 50)
+      .map((t) => ({ startMs: Math.round(t.startTime), durationMs: Math.round(t.duration) }));
+    expect(criticalLongTasks, `long tasks over 50 ms: ${JSON.stringify(criticalLongTasks)}`).toEqual([]);
 
     // 6. Test Zoom controls
     const zoomDisplay = page.getByTestId('zoom-display');

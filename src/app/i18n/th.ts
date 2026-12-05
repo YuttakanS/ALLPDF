@@ -32,7 +32,7 @@ export const th = {
   'sidebar.primaryDoc': 'เอกสารหลัก (Primary)',
 
   // Split dialog
-  'split.title': '✂ แบ่งหน้าเอกสาร (Split PDF)',
+  'split.title': 'แบ่งหน้าเอกสาร (Split PDF)',
   'split.tabRanges': 'ระบุช่วงหน้า (Ranges)',
   'split.tabEveryN': 'ทุกๆ N หน้า (Every N)',
   'split.tabSelected': 'หน้าที่เลือก ({count})',
@@ -49,7 +49,7 @@ export const th = {
   'split.processing': 'กำลังประมวลผล...',
 
   // Help Dialog
-  'help.title': 'ℹ️ วิธีใช้งานและคีย์ลัด (Keyboard Shortcuts)',
+  'help.title': 'วิธีใช้งานและคีย์ลัด (Keyboard Shortcuts)',
   'help.close': 'ปิด',
   'help.navigationCategory': 'การซูมและมุมมอง (View & Zoom)',
   'help.zoomIn': 'ขยายมุมมอง (+)',
@@ -77,7 +77,7 @@ export const th = {
 
   // Progress & Warnings
   'progress.loading': 'กำลังประมวลผล...',
-  'warning.prefix': '⚠️ ข้อควรระวัง:',
+  'warning.prefix': 'ข้อควรระวัง:',
 
   // Errors (Phase 1H / H1b: one message per error code in src/shared/errors.ts)
   'error.EncryptedNeedsPassword': 'ไฟล์นี้ตั้งรหัสผ่านไว้ ต้องใส่รหัสผ่านจึงจะเปิดได้',

@@ -10,6 +10,7 @@ import { ThumbnailSidebar } from './ThumbnailSidebar';
 import { ToastContainer } from './ToastContainer';
 import { Toolbar } from './Toolbar';
 import { ViewerViewport } from './ViewerViewport';
+import { Icon } from './icons';
 
 /**
  * Viewer shell. Phase 1H / H1a: all document and UI state lives in the session store
@@ -140,7 +141,6 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
         height: '100vh',
         backgroundColor: '#f1f3f4',
         overflow: 'hidden',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
@@ -189,7 +189,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
           }}
         >
           <span>
-            {t('warning.prefix')}{' '}
+            <Icon name="warning" /> {t('warning.prefix')}{' '}
             {exportWarnings
               .map((w) => (locale === 'en' ? w.messageEn : `${w.messageTh} (${w.messageEn})`))
               .join(' | ')}
@@ -198,7 +198,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
             onClick={() => store.setExportWarnings(null)}
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#b06000', fontWeight: 600 }}
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
       )}
@@ -239,7 +239,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
                   onClick={() => store.setFlag('showSidebar', false)}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem' }}
                 >
-                  ✕
+                  <Icon name="close" />
                 </button>
               </div>
               <div style={{ flex: 1, overflow: 'hidden' }}>

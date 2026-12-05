@@ -5,6 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Thai-first PDF Web Toolkit" />
     <title>ALLPDF - Thai PDF Toolkit</title>
+    <style>
+      /*
+       * Phase 1H / H2b.1: one font stack for the whole page, with Thai fonts named in it
+       * (Windows, macOS, Linux), and form controls that use it too. Before, buttons and
+       * inputs used the browser's own fonts (Arial, Times New Roman) and every Thai text
+       * run had to look up a fallback font: the first layout of the viewer spent most of
+       * its time loading fonts (a long task of the CI run at 3c48a05, ADR-002).
+       */
+      html {
+        font-family: system-ui, -apple-system, 'Segoe UI', 'Leelawadee UI', Tahoma, Thonburi,
+          'Noto Sans Thai', 'Noto Sans Thai UI', Loma, sans-serif;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font-family: inherit;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

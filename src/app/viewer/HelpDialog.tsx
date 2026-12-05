@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useI18n } from '../i18n';
+import { Icon } from './icons';
 
 export interface HelpDialogProps {
   isOpen: boolean;
@@ -79,7 +80,7 @@ export const HelpDialog: React.FC<HelpDialogProps> = ({ isOpen, onClose }) => {
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 id="help-dialog-title" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>
-            {t('help.title')}
+            <Icon name="info" /> {t('help.title')}
           </h2>
           <button
             data-testid="close-help-btn"
@@ -93,7 +94,7 @@ export const HelpDialog: React.FC<HelpDialogProps> = ({ isOpen, onClose }) => {
               color: '#5f6368',
             }}
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
 

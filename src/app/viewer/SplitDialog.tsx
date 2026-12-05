@@ -6,6 +6,7 @@ import {
   type SplitGroup,
 } from '../../engine/split/range-parser';
 import { useI18n } from '../i18n';
+import { Icon } from './icons';
 
 export interface SplitDialogProps {
   isOpen: boolean;
@@ -102,7 +103,7 @@ export const SplitDialog: React.FC<SplitDialogProps> = ({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 id="split-dialog-title" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>
-            {t('split.title')}
+            <Icon name="scissors" /> {t('split.title')}
           </h2>
           <button
             onClick={onClose}
@@ -115,7 +116,7 @@ export const SplitDialog: React.FC<SplitDialogProps> = ({
               color: '#5f6368',
             }}
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
 
