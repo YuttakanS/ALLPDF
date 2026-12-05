@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { WASM_CACHE_NAME } from './src/shared/cache-names';
 
 export default defineConfig(({ command, mode }) => ({
   define: {
@@ -37,6 +38,16 @@ export default defineConfig(({ command, mode }) => ({
         // Precache app shell assets only; do not precache large models, fonts or WASM binaries
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         globIgnores: ['**/fonts/**', '**/models/**', '**/*.wasm'],
+        // H5: the engine's WASM (10.4 MB) is not fetched at install. It is cached at
+        // first use (src/workers/wasm-cache.ts fills the same cache) and answered
+        // from the cache from then on, so the app opens PDFs offline.
+        runtimeCaching: [
+          {
+            urlPattern: /\.wasm$/,
+            handler: 'CacheFirst',
+            options: { cacheName: WASM_CACHE_NAME, cacheableResponse: { statuses: [200] } },
+          },
+        ],
       },
     }),
   ],

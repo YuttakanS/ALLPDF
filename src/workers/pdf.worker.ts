@@ -30,12 +30,21 @@ import type {
 import { PRIORITY, RequestQueue, type QueueEntry } from './request-queue';
 import { StaleRequestError } from '../shared/errors';
 import { MAX_FILE_BYTES } from '../shared/limits';
+import { keepWasmCached } from './wasm-cache';
 
 let mupdfInstance: typeof MuPdfType | null = null;
 
 async function getMuPdf(): Promise<typeof MuPdfType> {
   if (!mupdfInstance) {
     mupdfInstance = await import('mupdf');
+    // H5: first use of the engine; keep its WASM for offline use (in a worker of a
+    // browser only; not awaited, a document never waits for it)
+    if (typeof caches !== 'undefined' && typeof performance?.getEntriesByType === 'function') {
+      void keepWasmCached(
+        performance.getEntriesByType('resource').map((entry) => entry.name),
+        caches
+      );
+    }
   }
   return mupdfInstance;
 }
