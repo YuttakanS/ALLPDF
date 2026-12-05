@@ -44,7 +44,13 @@ export class TileCache {
     return entry.bitmap;
   }
 
-  set(key: string, bitmap: ImageBitmap): void {
+  /**
+   * Stores `bitmap` under `key` (closing a bitmap stored under the same key before).
+   * Returns false when the bitmap is larger than the whole cache: it is then not
+   * stored and not closed; the caller still owns it (H2a: the scheduler draws it,
+   * then closes it).
+   */
+  set(key: string, bitmap: ImageBitmap): boolean {
     const existing = this.entries.get(key);
     if (existing) {
       this.currentBytes -= existing.byteSize;
@@ -55,10 +61,7 @@ export class TileCache {
     const byteSize = TileCache.computeByteSize(bitmap);
 
     // If a single tile exceeds the entire cache capacity, do not cache
-    if (byteSize > this.maxBytes) {
-      bitmap.close();
-      return;
-    }
+    if (byteSize > this.maxBytes) return false;
 
     // Evict least-recently used entries until under byte capacity
     while (this.currentBytes + byteSize > this.maxBytes && this.entries.size > 0) {
@@ -69,6 +72,7 @@ export class TileCache {
 
     this.entries.set(key, { key, bitmap, byteSize });
     this.currentBytes += byteSize;
+    return true;
   }
 
   private evict(key: string): void {
