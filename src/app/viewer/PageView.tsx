@@ -2,8 +2,23 @@ import React, { useEffect, useRef } from 'react';
 import type { PdfDocument } from '../../engine';
 import type { PageEntry } from '../../engine/page-model';
 import type { PageSize } from '../../shared/protocol';
+import { countRender } from '../state/render-counters';
 import { TILE_SIZE } from './constants';
 import type { TileCache } from './tile-cache';
+
+/**
+ * Phase 1H / H2a (measurement): why tiles are requested more than once. Metrics build
+ * only; read with `window.__ALLPDF_DEBUG__.renders()` (names start with `tile.`).
+ * - `tile.effect:<deps>`: a run of the tile effect and the dependencies that changed
+ * - `tile.request`: a renderTile request, and its kind:
+ *   `:inFlight` the same tile is already being rendered for an earlier effect run,
+ *   `:afterDiscard` an earlier result for it was thrown away, `:afterEvict` it was
+ *   cached and evicted, `:first` never requested before
+ * - `tile.result:<what>`: what happened to a finished tile
+ */
+const tileProbe = __ALLPDF_METRICS__
+  ? { inFlight: new Map<string, number>(), discarded: new Set<string>(), cached: new Set<string>() }
+  : null;
 
 export interface PageViewProps {
   doc: PdfDocument;
@@ -33,6 +48,7 @@ export const PageView: React.FC<PageViewProps> = ({
   onTileRendered,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const probeDeps = useRef<Record<string, unknown> | null>(null);
 
   const isRotatedQuarter = pageEntry.rotationDelta === 90 || pageEntry.rotationDelta === 270;
   const baseW = Math.round(pageSize.width * scale);
@@ -53,6 +69,27 @@ export const PageView: React.FC<PageViewProps> = ({
 
     let isSubscribed = true;
     const effectiveScale = scale * dpr;
+
+    if (__ALLPDF_METRICS__) {
+      const deps: Record<string, unknown> = {
+        doc,
+        page: pageEntry.sourcePageIndex,
+        canvasW,
+        canvasH,
+        scale,
+        dpr,
+        generation,
+        tileCache,
+        viewportTop,
+        viewportBottom,
+        pageTop,
+        onTileRendered,
+      };
+      const prev = probeDeps.current;
+      const changed = prev ? Object.keys(deps).filter((k) => !Object.is(prev[k], deps[k])) : ['mount'];
+      countRender(`tile.effect:${changed.join('+') || 'none'}`);
+      probeDeps.current = deps;
+    }
 
     // Fill white background initially
     ctx.fillStyle = '#ffffff';
@@ -81,11 +118,27 @@ export const PageView: React.FC<PageViewProps> = ({
         const cached = tileCache.get(cacheKey);
 
         if (cached) {
+          if (__ALLPDF_METRICS__) countRender('tile.draw:cached');
           ctx.drawImage(cached, destX, destY, curTileW, curTileH);
         } else {
           // Convert tile pixel origin to document point coordinates
           const tileX = destX / effectiveScale;
           const tileY = destY / effectiveScale;
+
+          if (__ALLPDF_METRICS__ && tileProbe) {
+            const inFlight = tileProbe.inFlight.get(cacheKey) ?? 0;
+            countRender('tile.request');
+            countRender(
+              inFlight > 0
+                ? 'tile.request:inFlight'
+                : tileProbe.discarded.has(cacheKey)
+                  ? 'tile.request:afterDiscard'
+                  : tileProbe.cached.has(cacheKey)
+                    ? 'tile.request:afterEvict'
+                    : 'tile.request:first'
+            );
+            tileProbe.inFlight.set(cacheKey, inFlight + 1);
+          }
 
           doc
             .renderTile({
@@ -98,6 +151,21 @@ export const PageView: React.FC<PageViewProps> = ({
               generation,
             })
             .then((res) => {
+              if (__ALLPDF_METRICS__ && tileProbe) {
+                tileProbe.inFlight.set(cacheKey, (tileProbe.inFlight.get(cacheKey) ?? 1) - 1);
+                const outcome = !isSubscribed
+                  ? 'discardedUnsubscribed'
+                  : res.generation !== generation
+                    ? 'discardedGeneration'
+                    : 'drawn';
+                countRender(`tile.result:${outcome}`);
+                if (outcome === 'drawn') {
+                  tileProbe.cached.add(cacheKey);
+                  tileProbe.discarded.delete(cacheKey);
+                } else if (!tileCache.has(cacheKey)) {
+                  tileProbe.discarded.add(cacheKey);
+                }
+              }
               if (!isSubscribed || res.generation !== generation) {
                 if (res.bitmap) res.bitmap.close();
                 return;
@@ -111,6 +179,7 @@ export const PageView: React.FC<PageViewProps> = ({
             })
             .catch(() => {
               // Ignore aborted renders
+              if (__ALLPDF_METRICS__) countRender('tile.result:error');
             });
         }
       }
