@@ -736,3 +736,118 @@ Commits:
 
 ### Dependencies Added
 - None.
+
+## Phase 1H / H2a.1: Follow-ups from the H2a review (`branch: phase-1h`)
+
+Commits:
+| Commit | Content |
+|---|---|
+| `27a634c` | F1 and `?` close the Help dialog again; other shortcuts stay blocked while a dialog is open |
+| `b72c3fd` | Tile retry with back-off, request timeout, scheduler `stats` only in the metrics build, 500-page renders-per-tile e2e |
+| `363d50a` | Formatting in files H2a touched (blank line, end-of-file newlines) |
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| F1 / `?` close Help; other shortcuts still blocked while a dialog is open | Pass | `tests/e2e/help-keys.spec.ts` (new). The F1/`?` part failed before the fix; the "Delete is blocked" part already passed before (it guards existing behaviour). |
+| A failed tile is asked again a limited number of times, with a delay, then stops | Pass | `tile-scheduler.ts`: 2 retries, 250 ms x failure count. Reproduced first: e2e in `h0-bugs.metrics.spec.ts` (`failNextTiles(2)`, failure answered after 200 ms) left 2 tiles missing on the old code; passes now. Unit tests: a failed tile is rendered again on its own and drawn; a tile that always fails is retried the set number of times, then given up; a tile cancelled while it waits for a retry is not sent again. |
+| A request the worker never answers does not hold one of the 4 slots forever | Pass | 15 s timeout per request at the worker (no timer for queued tiles; one shared retry timer). Unit tests: the slot is freed after the timeout; an answer after the timeout but before the retry is used (no second render); queued tiles have no timers. |
+| Scheduler `stats` not in the production bundle | Pass | `stats` is null outside metrics builds, updates behind `__ALLPDF_METRICS__`. `prod-bundle.spec.ts` checks the new marker names; 0 matches in production and staging builds. |
+| e2e asserts renders per tile ≤ 1.1 at 500 pages | Pass | `h0-bugs.metrics.spec.ts` (new test; it also passed on the code before, it is a new guard, not a fix) |
+| Formatting in files H2a touched | Pass | `363d50a`; no repo-wide Prettier run |
+
+### Existing tests changed
+- `tests/unit/tile-scheduler.test.ts`: the existing test "a failed render …" now passes `{ maxRetries: 0 }` (it tests the give-up path, which now comes after the retries); reads of `stats` use `s.stats?.` because `stats` can be null. Assertions unchanged.
+- `tests/e2e/prod-bundle.spec.ts`: more marker names in the list.
+
+### Fragile on a slower machine (CI)
+- The retry e2e: the forced failure is answered after 200 ms and the test polls up to 10 s.
+- The 15 s request timeout: a tile that really takes longer than 15 s (very slow device, huge page) is retried; it is not lost.
+
+## Phase 1H / H2b: Worker pipeline, rotation in the worker, canvas limited to the window (`branch: phase-1h`)
+
+Commits:
+| Commit | Content |
+|---|---|
+| `8c67df6` | (ก) measurement tools: `tests/perf/h2b-probe.mjs`, `tests/perf/h2b-pixels.mjs`; "before" measured on `a8822ea` |
+| `f99a9fe` | (ข) `request-queue.ts`: priority classes, aging, generation drop; typed protocol |
+| `dd86c42` | (ค) `destroy()` of MuPDF objects on every path |
+| `afac50f` | (ง) `DOC_PAGE_SIZES` in time slices |
+| `5ac1424` | (จ) rotation in the worker matrix, culling and tile key in displayed coordinates, test d unmarked, pixel tests |
+| `e3e98f2` | (ฉ) page canvas covers only the viewport window rows |
+| (this commit) | (ช) "after" numbers, ADR-002 part 2, LOG; `h2a-probe.mjs --throttle` |
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| Test d passes without `test.fail()` | Pass | e2e; it failed (expected) on every run before (ข)–(ง) and passes since (จ) |
+| Pixel test 90/180/270 at 400 %: no white, image = turned 0° image | Pass | `rotation.metrics.spec.ts`: visible part 0 white samples for each turn; image compare on portrait, landscape and file `/Rotate 90` (method and limits in ADR-002 part 2) |
+| Opening 500 pages sends 1 page-size request; merging uses the same path | Pass | Unit `page-sizes.test.ts`; e2e "opening a 500-page file sends one page-size request; merging a file sends one more"; probe: 27 messages (was 526) |
+| 2000 pages do not delay the first tile | Pass | First page complete 112–142 ms (before 119–125 ms); unit test: a tile sent during the sizes is answered first |
+| Old-generation requests dropped before render; priority order; thumbnails never starved | Pass | `request-queue.test.ts`, `worker-dispatcher.test.ts` |
+| Every dropped request is answered; no scheduler slot leaks | Pass | Unit tests: every request answered exactly once (handled or dropped, `stale: true`); a stale answer frees the slot and is re-sent with the current generation while the tile is wanted (code limit: 3 re-sends), and forgotten when not |
+| `destroy()` on `Pixmap`/`Page` on every path, also on error, never twice, nothing in use | Pass | `worker-destroy.test.ts` counts calls per object; it failed before (ค) with 0 destroy calls. Worker heap after 507 tiles: 22.0 MB (before 54.9 MB) |
+| Renders per tile ≤ 1.1 in all cases incl. 500 pages | Pass: 1.00 | e2e (100/500 pages, DPR 1 and 2, canvas-window test), probe scroll 1.00 |
+| Scroll 1 → 500, queue empty within 1 s | Pass: 22–24 ms | probe ×3 |
+| 400 % DPR 2 backing store ≤ 256 MB | Pass: 57.4 MB top, 89.6 MB page border | probe ×3; e2e `canvas-window.metrics.spec.ts` asserts ≤ 256 MB and smaller than a whole page |
+| No white bands, no jumping, tiles never in the wrong place when the canvas moves | Pass | `canvas-window.metrics.spec.ts`: tall page scrolled in 240 px steps down and up: canvas moved, no white sample on screen at any step (going up without waiting for the worker), same picture going down and up and on a brand-new canvas. Checked that the test catches errors: copying the shared rows 1 px off, copying them to the wrong place, or drawing tiles 2 px off each make it fail. |
+| Long task at open, 500 pages, CPU 6x, re-measured | Measured: 50, none, 59 ms (before 54, 57, 58) | Belongs to the viewer mount on the main thread (React render + `PageView` canvas setup), not the worker; details in ADR-002 part 2. At normal CPU: 0 long tasks. |
+| Unrotated images unchanged | 12 of 14 identical; 2 differ because the before build drew them wrong | `h2b-pixels.mjs`; see ADR-002 part 2 |
+| Test e still an expected failure | Pass | e2e |
+| Protocol fully typed, no `any` | Pass | `WorkerActionMap`, `WorkerPayload<A>`, `WorkerResult<A>`; `pnpm check` (lint + tsc) |
+| Export, split, thumbnails, undo/redo of rotation still work | Pass | existing e2e unchanged and passing |
+
+### Before / after (details and notes in ADR-002 part 2)
+| Metric | Before (`a8822ea`) | After |
+|---|---|---|
+| Messages at open, 500 / 2000 pages | 526 / 2,026 | 27 / 27 |
+| First page complete, 100 / 500 / 2000 pages | 109–126 / 107–115 / 119–125 ms | 104–119 / 115–125 / 112–142 ms |
+| Worker idle after open, 500 / 2000 pages | 163–172 / 243–248 ms | 133–138 / 140–166 ms |
+| Queue drain after fast scroll | 24–26 ms | 22–24 ms |
+| MuPDF heap after 507 tiles | 54.9 MB | 22.0 MB |
+| Canvas at 400 %, DPR 1 top / border | 29.6 / 59.2 MB | 16.7 / 29.6 MB |
+| Canvas at 400 %, DPR 2 top / border | 118.3 / 236.7 MB | 57.4 / 89.6 MB |
+| CPU 6x, 500 pages: long task | 54–58 ms | 50 / – / 59 ms |
+
+### Files
+- New: `src/workers/request-queue.ts`, `tests/unit/request-queue.test.ts`, `tests/unit/worker-dispatcher.test.ts`, `tests/unit/worker-destroy.test.ts`, `tests/unit/page-sizes.test.ts`, `tests/e2e/rotation.metrics.spec.ts`, `tests/e2e/canvas-window.metrics.spec.ts`, `tests/perf/h2b-probe.mjs`, `tests/perf/h2b-pixels.mjs`.
+- Changed, in the PLAN list: `tile-scheduler.ts`, `PageView.tsx`, `pdf.worker.ts`, `protocol.ts`, `worker-client.ts`, `PdfDocument.ts`, `docs/ADR-002-RENDER-PIPELINE.md`.
+- Changed, outside the PLAN list:
+  - `src/app/state/session-store.ts`: raises the generation on zoom/model change; loads all sizes with one request.
+  - `src/app/viewer/ViewerViewport.tsx`: passes the on-screen range to `PageView` (for visible vs edge priority).
+  - `src/shared/errors.ts`: `StaleRequestError`.
+  - `tests/helpers/perf-probe.ts`: `whiteSamplesInVisiblePart` samples over the page container (a canvas may cover part of the page) and takes the rotation.
+  - `tests/perf/h2a-probe.mjs`: `--throttle`.
+- `tile-cache.ts` (in the PLAN list) did not need a change.
+
+### Existing tests changed
+- `tests/e2e/h0-bugs.metrics.spec.ts`: test d lost its `test.fail()`; assertion unchanged. New tests added (page-size requests).
+- `tests/unit/stale-results.test.ts`: stubs `pageSizes` instead of `pageSize` (the store now asks for all sizes at once); assertions unchanged.
+- `tests/unit/tile-scheduler.test.ts`: the base object of the existing tile-key test has the new `pageWidth`/`pageHeight`; assertions unchanged.
+- `tile` payloads in unit tests gained `rotation: 0`.
+- No other e2e assertion changed.
+
+### Fragile on a slower machine (CI)
+- `canvas-window.metrics.spec.ts` step test: about 45 s here (24 steps, each waits for the worker), timeout 240 s. "No white going up" waits 3 frames and relies on the tile cache (128 MB) still holding the page's tiles.
+- `rotation.metrics.spec.ts` image test: 4000 x 3600 viewport; limits leave about 4x room over the values measured here; another GPU/rasterizer could differ more at edges.
+- Page-size slice tests use a slice budget of 0, so their order does not depend on speed.
+
+### Deviations
+- `DOC_PAGE_SIZE` (one page) kept next to `DOC_PAGE_SIZES`.
+- The stale answer uses error code `InternalError` with `stale: true`, not a new code, so no new user-facing message is needed.
+- The tile key also holds the page size in device px (needed so a tile rendered before the real page size was known is never reused).
+- Columns are not culled (no horizontal window in the viewer yet); the canvas is limited by rows.
+- 2 of the 14 unrotated screen images differ from the before build, because the before build drew them wrong (ADR-002 part 2). Headcode decides whether this meets "unrotated images unchanged".
+
+### Bundle (production)
+- `index` 317.98 kB (98.99 kB gzip), was 314.21 kB (97.61 kB gzip): +3.8 kB, +1.4 kB gzip.
+- `pdf.worker` 10.07 kB, was 6.12 kB. `PasswordDialog` 3.59 kB unchanged.
+- No metrics markers in production or staging builds.
+
+### Not checked
+- Real devices, touch scrolling, other browsers; Linux/CI.
+- DPR other than 1 and 2 (fractional DPR places the canvas at fractional CSS px).
+- The layout of a page wider than the viewer at 400 %: the page wrapper is centred with `left: 50%` and `translateX(-50%)`, so its left part is probably outside the scrollable area (seen in the code, not tested). H2b does not change this layout.
+
+### Dependencies Added
+- None.

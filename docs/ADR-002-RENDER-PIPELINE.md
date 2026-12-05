@@ -1,6 +1,6 @@
 # ADR-002: Render pipeline (Phase 1H / H2)
 
-Status: part 1 (H2a, main thread) accepted with this task; part 2 (H2b, worker) open.
+Status: part 1 (H2a, main thread) accepted; part 2 (H2b, worker, rotation and canvas size) written with H2b, waiting for review.
 
 ## Context
 
@@ -227,3 +227,129 @@ Measured after H2a:
 - **Open long task.** Nothing over 50 ms is left on the main thread. The largest
   measured piece is a 34 ms layout after the viewer mounts. The 130 ms task in the
   `setInputFiles` numbers is the harness.
+
+## Part 2 — worker pipeline, rotation and canvas size (H2b)
+
+### Decisions
+
+1. **Worker request queue** (`src/workers/request-queue.ts`, dispatcher in `pdf.worker.ts`).
+   - Classes, most urgent first: open/close/export (`document`), on-screen tile
+     (`visibleTile`), page sizes, tile in the margin around the screen (`edgeTile`),
+     thumbnail. The main thread marks each tile `visible` or `edge` when it is sent.
+   - Arrival order inside a class. Aging: each request that is served ahead of a waiting
+     one adds to its age; after `DEFAULT_AGING_STEP` (8) such passes it moves up one class.
+     So a thumbnail waits at most a bounded number of tiles, never forever (unit test).
+   - Generations: the main thread raises the generation on every zoom and page-model
+     change. A queued tile of an older generation of the same document is dropped before
+     it is rendered. Every dropped request is answered (`StaleRequestError`: code
+     `InternalError`, `stale: true`), so no promise and none of the scheduler's 4 slots
+     is lost. A stale answer of a tile that is still wanted is sent again (at most 3 times,
+     not counted as a failure).
+   - `DOC_CLOSE` drops the document's queued work when it arrives and again after the
+     close ran. The dispatcher yields between requests (MessageChannel), so a request that
+     arrives during a long one is sorted in before the next one starts.
+   - `DEBUG_METRICS` (metrics build only) is answered at once and not counted.
+2. **`destroy()`.** Every MuPDF `Page`, `Pixmap` and `DrawDevice` a request creates, the
+   export's pages, the destination document and its saved buffer are destroyed in
+   `finally` blocks, exactly once, also when drawing throws. Pixels are copied out of the
+   WebAssembly heap before the pixmap is destroyed. Objects that belong to the open
+   document are not touched (unit tests spy on the prototypes and count the calls).
+3. **`DOC_PAGE_SIZES`.** One request returns the sizes of all pages (the file's `/Rotate`
+   applied). The worker measures in slices of 8 ms and puts the rest back in the queue, so
+   a 2000-page file does not hold up the first tiles. Merged files take the same path.
+   `DOC_PAGE_SIZE` stays for single pages.
+4. **Rotation in the worker.** The tile request carries the page rotation (0/90/180/270).
+   The worker turns the page with an exact quarter-turn matrix before the scale and the
+   tile offset (`displayMatrix`), so tile coordinates are those of the page as displayed.
+   The main thread has no CSS rotation any more; tile grid, culling and the tile key are
+   in displayed coordinates. The key also holds the page size in device px. Export,
+   split and thumbnails do not use this path (rotation there is unchanged).
+5. **Canvas covers the viewport window only.** A page canvas covers the rows of tiles of
+   the page inside the viewport window (the screen plus one screen above and below) plus
+   2 rows above and below, not the whole page. It sits at its row inside the page. When
+   the window leaves the covered rows, the canvas moves in the layout effect, before
+   paint: rows both covers share are copied (inside the same canvas when the size is the
+   same, else into a new canvas that replaces the old one, whose backing store is freed at
+   once). Tiles are drawn at their place minus the canvas top at the time they arrive.
+   Columns are not culled: the viewer has no horizontal window yet.
+6. **Rotation placeholder.** On a rotation, the old (partial) canvas is drawn turned at
+   its place on the new canvas until the new tiles arrive. The old element is still there
+   when the new one is filled, so no extra copy is needed.
+
+### How the turned image is compared (pixel test, `rotation.metrics.spec.ts`)
+
+- Same zoom (400 %), DPR 1, viewport 4000 x 3600 so that the whole page is in the window
+  and every tile is drawn.
+- The pixels of the page at 0° are read from its canvas(es), placed as on screen. They are
+  turned in the page by exact quarter turns (`setTransform` with 0/±1, no smoothing) and
+  compared with the pixels of the page turned 90, 180 and 270° in the app.
+- Documents: portrait 612 x 792, landscape 842 x 595, and a page with `/Rotate 90` in the
+  file.
+- MuPDF rasterizes the turned page itself, so anti-aliased edges of glyphs and lines can
+  differ by a pixel. Criterion per turn: no white pixel at 0° or turned; mean of the
+  largest channel difference ≤ 1 (of 255); share of pixels off by more than 64 ≤ 0.2 %.
+- Measured: mean 0.02–0.22, share off by > 64 at most 0.052 % (about 4,200 of 8 million
+  pixels, edge pixels), largest single difference 234–235. A page drawn in the wrong
+  place or the wrong way round gives a mean of tens and a share of several percent, so
+  the limits keep about 4x room and still catch a real error.
+
+### Results (before / after H2b)
+
+How the numbers were taken:
+- Date: 2026-12-05, one machine (Windows 11, headless Chromium from Playwright), each run
+  alone, 3 runs per side. Values are min–max.
+- Before: `a8822ea` (H2a), built with `node …/vite.js build --mode metrics` in a temp
+  folder. After: `e3e98f2`, metrics build. Both measured with `tests/perf/h2b-probe.mjs`
+  (file handed to the input like a browser does; messages counted by wrapping `Worker`;
+  worker heap through the DevTools protocol, WebAssembly memory = MuPDF's heap).
+- "Idle" is the time from the file change until no worker request is outstanding.
+
+| Metric | Before (`a8822ea`) | After |
+|---|---|---|
+| **Open** | | |
+| Messages main → worker until idle, 100 / 500 / 2000 pages | 126 / 526 / 2,026 | 27 / 27 / 27 |
+| Page-size requests, 500 pages | 500 (`DOC_PAGE_SIZE`) | 1 (`DOC_PAGE_SIZES`) |
+| First page complete, 100 / 500 / 2000 pages | 109–126 / 107–115 / 119–125 ms | 104–119 / 115–125 / 112–142 ms |
+| Worker idle after open, 100 / 500 / 2000 pages | 140–144 / 163–172 / 243–248 ms | 128–136 / 133–138 / 140–166 ms |
+| 500 pages at CPU 6x: first page complete / idle | 580–614 / 750–797 ms | 477–573 / 503–592 ms |
+| 500 pages at CPU 6x: long tasks (Long Tasks API) | 54, 57, 58 ms (one per run) | 50, none, 59 ms |
+| Long tasks at normal CPU, 100 / 500 / 2000 pages | 0 | 0 |
+| **Scroll** page 1 → 500 in 30 frames | | |
+| Queue drain after the last scroll | 24–26 ms | 22–24 ms |
+| Renders per tile / white samples on the last page | 1.00 / 0 | 1.00 / 0 |
+| **Worker heap**, 500 pages, ≥ 500 tiles rendered (507) | | |
+| MuPDF (WebAssembly) heap: before → after → after GC | 22.0 → 54.9 → 54.9 MB | 22.0 → 22.0 → 22.0 MB |
+| Worker JS heap: before → after → after GC | 1.57 → 1.29 → 1.10 MB | 1.38–1.41 → 1.54 → 1.16 MB |
+| **Canvas backing store at 400 %** (page canvases) | | |
+| DPR 1: top of page 1 / page border (2 pages on screen) | 29.6 / 59.2 MB | 16.7 / 29.6 MB |
+| DPR 2: top of page 1 / page border | 118.3 / 236.7 MB | 57.4 / 89.6 MB |
+| **Rotated page at 400 %** (test d) | 144 of 144 samples white | 0 white; image matches (above) |
+
+Notes:
+- **First page complete** did not get slower for 2000 pages: the sizes come in 8 ms
+  slices between tiles. The ranges of before and after overlap at 100–2000 pages.
+- **Long task at CPU 6x** (Reviewer saw 56 ms). Traced with `h2a-probe.mjs --throttle 6
+  --trace` on an unminified metrics build, 3 runs: the 50–62 ms task is React's first
+  render of the viewer after the open (`performWorkUntilDeadline`: component render about
+  35–40 ms, layout effects 12–16 ms, of which `PageView`'s canvas setup 10–14 ms). It is
+  main-thread work from the viewer mount (H2a part), not the worker; at normal CPU it is
+  about 8–10 ms (estimated as 50–62 ms / 6, not measured). It shows up in some runs only, before and after (Long Tasks API before
+  54–58 ms in 3 of 3 runs, after in 2 of 3; without tracing in `h2a-probe` before 0 of 3,
+  after 1 of 3, 53 ms).
+- **Long animation frame at CPU 6x.** The same traces show a frame of 264–309 ms whose
+  217–253 ms are browser style and layout after the viewer mounts (before H2b: 276–291 ms,
+  230–246 ms). It is the 34 ms layout found in part 1 at normal CPU. The Long Tasks API
+  does not report it. Not changed by H2b; not part of the H2b criteria.
+- **Canvas.** The window is three screens high, so at the top of page 1 the cover is
+  smaller than the page by the rows below the window. At a page border the two canvases
+  together cover about the window (89.6 MB at DPR 2, limit 256 MB).
+- **Unrotated images** (`tests/perf/h2b-pixels.mjs`, 14 scenarios, before build captured
+  twice: identical both times): 12 identical pixel for pixel (zoom 100/250/400 %, top,
+  middle, page border, DPR 1 and 2, landscape and `/Rotate 90` at 400 %). The 2 others
+  (landscape and `/Rotate 90` documents at 100 %, top) differ because the before build
+  draws them wrong: one tile stretched and a white band. Likely cause (from the code, not
+  traced): tiles rendered while the page still had the default size were reused after
+  the real size arrived, because the key had no page size. After H2b the key has the page
+  size and the page is drawn right.
+- **Bundle (production).** `index` 314.21 → 317.98 kB (97.61 → 98.99 kB gzip);
+  `pdf.worker` 6.12 → 10.07 kB. No metrics markers in the production or staging build.

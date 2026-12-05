@@ -11,7 +11,7 @@
 // Usage (a metrics build must be served at --url; build it with
 // `vite build --mode metrics --minify false` to get readable function names):
 //   node tests/perf/h2a-probe.mjs --url http://127.0.0.1:4175/ --pages 500 --runs 3 [--dpr 2] [--trace]
-//     [--phases open,scroll,zoom] [--deliver prebuilt|input] [--task-ms 50]
+//     [--phases open,scroll,zoom] [--deliver prebuilt|input] [--task-ms 50] [--throttle 6]
 // Output: one `[H2A-PROBE] {json}` line per run.
 import { chromium, devices } from '@playwright/test';
 
@@ -34,6 +34,8 @@ const phases = String(arg('phases', 'open')).split(',');
 const deliver = String(arg('deliver', 'prebuilt'));
 // Trace: break down main-thread tasks longer than this (ms)
 const taskMs = Number(arg('task-ms', 50));
+// CPU slowdown of the page (DevTools CPU throttling; H2b: long task at 6x)
+const throttle = Number(arg('throttle', 1));
 
 const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
 const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, label: `PERF-${pages}` }));
@@ -193,6 +195,7 @@ for (let run = 1; run <= runs; run++) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...devices['Desktop Chrome'], deviceScaleFactor: dpr });
   const page = await context.newPage();
+  if (throttle > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
   await page.addInitScript(() => {
     window.__probeLongTasks = [];
     new PerformanceObserver((list) => {
@@ -223,7 +226,7 @@ for (let run = 1; run <= runs; run++) {
   await page.getByTestId('file-input').waitFor({ state: 'attached' });
   await page.evaluate(() => window.__ALLPDF_DEBUG__.renders(true));
 
-  const result = { run, pages, dpr, deliver };
+  const result = { run, pages, dpr, deliver, throttle };
   if (deliver === 'prebuilt') {
     await page.evaluate((b64) => {
       const bin = atob(b64);
