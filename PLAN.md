@@ -79,7 +79,7 @@ flowchart TB
 
 **วิธีทำงาน**
 - หนึ่ง task = หนึ่ง commit/PR ขนาดเล็ก, branch ต่อ phase (`phase-1h`, `phase-1.5`, …)
-- Builder ทำทีละ task ตามแผนนี้ → Reviewer ตรวจ → วนไม่เกิน 3 รอบ ถ้าไม่ผ่านหยุดถามผู้ใช้
+- Builder ทำทีละ task ตามแผนนี้ → Reviewer ตรวจ → ถ้าไม่ผ่านส่งกลับแก้ต่อจนผ่าน ไม่จำกัดจำนวนรอบ (ผู้ใช้ยกเลิกเพดาน 3 รอบเมื่อ 2026-12-05) → งานที่ผ่าน review แล้ว Headcode push ขึ้น `origin` และดูผล CI
 - งานแก้บั๊ก: เขียน test ที่ล้มก่อน แล้วค่อยแก้
 - Dependency ใหม่: ต้องระบุเหตุผล, ขนาด, license (ต้องเข้ากับ AGPL-3.0; font ต้องเป็น OFL) ใน `docs/LOG.md`
 - ข้อความ UI ทุกคำผ่าน i18n ครบทั้ง `th.ts` และ `en.ts`
@@ -168,7 +168,10 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
   - เกณฑ์เสร็จ H2a: test c ถอด `test.fail()` แล้วผ่าน; render ต่อ tile ≤ 1.1 ทั้งตอนเปิด, scroll และ zoom (100 และ 500 หน้า, DPR 1 และ 2); render ต่อ tile ตอนเปิดไม่แบ่งเป็นสองกลุ่มใน 6 รอบเดี่ยว; ไม่มี tile ใดถูกวาดเกิน 2 ครั้ง; มี e2e ที่วัด long task ตอนเปิดไฟล์ 500 หน้า — ถ้ายังเกิน 50 ms หลัง H2a ให้ทำเป็น expected-failure พร้อมสาเหตุที่วัดได้ และยกไป H2b; toolbar/sidebar ยัง render เฉพาะตอนหน้าเปลี่ยน; test d และ e ยังเป็น expected-failure
   - ไฟล์ H2a: `src/app/viewer/tile-scheduler.ts` (ใหม่), `src/app/viewer/PageView.tsx`, `src/app/viewer/ViewerViewport.tsx`, `src/app/viewer/tile-cache.ts`, `src/app/state/session-store.ts`, `src/app/viewer/Toolbar.tsx`, `tests/unit/tile-scheduler.test.ts` (ใหม่), `tests/e2e/h0-bugs.metrics.spec.ts`, `tests/e2e/perf-baseline.spec.ts`, `docs/ADR-002-RENDER-PIPELINE.md` (ใหม่ ส่วนที่ 1)
   - Performance H2a: scheduler ไม่จอง memory ต่อ tile ที่ไม่อยู่ในจอ; ยกเลิกคำขอของ tile ที่ออกนอกจอก่อนส่งถึง worker; ไม่มี allocation ใน scroll handler ต่อ event; ทบทวนว่าตัวนับ tile ยังต้องใช้ React state แบบ batch หรือย้ายเข้า store ได้แล้ว
-- H2b = งานข้อ 2, 3, 4, 5, 6 และเกณฑ์ที่เหลือทั้งหมดของ H2 (คิว worker ว่างใน 1 วินาที, หน้าหมุนไม่มีพื้นที่ขาว, backing store ≤ 256 MB, long task ตอนเปิด ≤ 50 ms)
+- ผล H2a (review รอบ 1, 2026-12-05): render ต่อ tile 1.00 ทุกกรณี; ภาพเทียบกับ build ก่อน H2a แบบพิกเซลต่อพิกเซล 20 สถานการณ์ ไม่ต่าง; long task 85–140 ms ตอนเปิดไฟล์เป็นของ `setInputFiles` ของ Playwright ไม่ใช่ของแอป — เกณฑ์ "long task ตอนเปิด ≤ 50 ms" **ปิดแล้ว** ที่ CPU ปกติและ throttle 4× (ที่ 6× มี 1 งาน 56 ms จึงให้ H2b วัดซ้ำ)
+- H2b = งานข้อ 2, 3, 4, 5, 6 และเกณฑ์ที่เหลือทั้งหมดของ H2 (คิว worker ว่างใน 1 วินาที, หน้าหมุนไม่มีพื้นที่ขาว, backing store ≤ 256 MB)
+  - เกณฑ์เพิ่มของ H2b: test d ถอด `test.fail()` แล้วผ่าน และมี pixel test ของหน้าหมุน 90/180/270 ที่ซูม 400% (ไม่มีพื้นที่ขาว และภาพตรงกับการหมุนภาพของหน้า 0° ที่ zoom เดียวกัน); เปิดไฟล์ 500 หน้าส่งคำขอขนาดหน้า 1 ครั้ง (ตอนนี้ 500 ครั้ง); คำขอที่ generation เก่าถูกทิ้งก่อน render (unit test ของ `request-queue.ts`: ลำดับ priority, ทิ้งของเก่า, ไม่อดอยาก thumbnail ตลอดไป); `destroy()` ถูกเรียกกับ `Pixmap`/`Page` ทุกเส้นทางรวมถึงตอน error (unit test นับการเรียก); render ต่อ tile ยัง ≤ 1.1 ทุกกรณีรวม 500 หน้าใน e2e; long task ตอนเปิดที่ throttle 6× วัดซ้ำและบันทึก; ภาพหลัง H2b เทียบกับก่อน H2b ที่หน้าไม่หมุนต้องไม่ต่าง; test e ยังเป็น expected-failure
+  - Performance H2b: ADR-002 ส่วนที่ 2 มีตารางก่อน/หลัง (ก่อน = commit ก่อนเริ่ม H2b): เวลาคิวว่างหลัง scroll เร็วหน้า 1→500, backing store ที่ 400% DPR 1 และ 2, heap ของ worker ก่อน/หลัง render 500 tile (ยืนยันผลของ `destroy()`), เวลาหน้าแรกครบ, จำนวนข้อความ main↔worker ตอนเปิด 500 หน้า
 - งาน:
   1. Tile request manager: หนึ่งคำขอต่อ tile key, ไม่ขอซ้ำเมื่อ component render ใหม่, ผลลัพธ์เข้า cache แล้วค่อยวาด
   2. Worker: priority queue (tile ในจอ > tile ขอบ > thumbnail) และทิ้งคำขอที่ generation เก่ากว่าปัจจุบันก่อน render
@@ -181,6 +184,18 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - เกณฑ์เสร็จ: render ต่อ tile ≤ 1.1; scroll เร็วจากหน้า 1 ถึง 500 แล้วคิว worker ว่างภายใน 1 วินาทีหลังหยุด; หน้าที่หมุน 90/180/270 ที่ซูม 400% ไม่มีพื้นที่ขาว (pixel test); ซูม 400% ที่ DPR 2 backing store รวม ≤ 256 MB; ไม่มี long task > 50 ms ทั้งระหว่าง scroll, zoom และตอนเปิดไฟล์ 500 หน้า (baseline H0: 128 ms ตอนเปิด; หลัง H1a: 84–123 ms) โดยมี assertion ใน e2e ที่วัด long task ตอนเปิดจริง เพราะ `viewer.spec.ts:75` ไม่จับเฟรม ~55 ms ตอน mount แล้ว; render ต่อ tile ตอนเปิดไฟล์ไม่แบ่งเป็นสองกลุ่มอีก (baseline H0: 1.8 และ 8.0)
 - Performance: นี่คือ task หลักด้าน performance ของทั้งโปรเจกต์ ต้องแนบตัวเลขก่อน/หลังใน ADR-002
 
+### H2a.1 เก็บข้อพบจาก review ของ H2a (ทำเป็น commit แรกของงาน H2b แยกจาก commit ของ H2b)
+- งาน:
+  1. Regression: F1 และ `?` ปิด Help dialog ไม่ได้แล้ว (`PdfViewer.tsx:62`) — ให้ F1/`?` ผ่าน guard เมื่อ dialog ที่เปิดอยู่คือ Help; คีย์ลัดอื่นยังถูกกันขณะ dialog เปิด
+  2. Tile ที่ render ล้มเหลวไม่ถูกขอใหม่จนกว่าจะ scroll หรือ zoom (`PageView.tsx` `onError`, `tile-scheduler.ts:211-216`) หน้าที่หยุดนิ่งมีรูขาวค้าง — retry จำกัดครั้ง (เช่น 2 ครั้ง มีหน่วงเวลา) แล้วหยุด ไม่วนไม่สิ้นสุด; ข้อนี้มาจากการอ่านโค้ด ให้ทำซ้ำด้วย test ก่อนแก้
+  3. คำขอ tile มี timeout: คำขอที่ worker ไม่ตอบต้องไม่กินช่อง 4 งานพร้อมกันตลอดไป
+  4. `stats` ของ scheduler ไม่อยู่ใน production bundle
+  5. e2e มี assertion render ต่อ tile ≤ 1.1 ที่ 500 หน้าด้วย
+  6. รูปแบบไฟล์ที่ Reviewer ทัก (บรรทัดว่างเกิน, ไม่มี newline ท้ายไฟล์) เฉพาะไฟล์ที่ H2a แตะ
+- ไฟล์: `src/app/viewer/PdfViewer.tsx`, `src/app/viewer/tile-scheduler.ts`, `src/app/viewer/PageView.tsx`, `tests/unit/tile-scheduler.test.ts`, `tests/e2e/h0-bugs.metrics.spec.ts`, e2e ของ Help dialog (ไฟล์ที่มีอยู่หรือใหม่)
+- เกณฑ์เสร็จ: e2e — F1 เปิดแล้ว F1 ปิด, `?` เปิดแล้ว `?` ปิด, Delete ขณะ Help เปิดจำนวนหน้าไม่เปลี่ยน; unit test — worker ตอบ error ครั้งแรกแล้วสำเร็จครั้งที่สอง tile ถูกวาดโดยไม่ต้อง scroll, error ทุกครั้งหยุดหลังครบจำนวน retry, คำขอที่ไม่ตอบถูกปล่อยช่องหลัง timeout; ทุก test ใหม่ล้มกับโค้ดก่อนแก้ (ระบุในรายงานว่าลองแล้ว); render ต่อ tile ยัง 1.00 ในกรณีปกติ
+- Performance: retry และ timeout ไม่สร้าง timer ต่อ tile ที่ไม่อยู่ในคิว; ไม่เพิ่ม render ในกรณีปกติ
+
 ### H3 หน่วยความจำและวงจรชีวิต
 - งาน: ปิดเอกสารเมื่อ session จบและเมื่อเอกสารถูกลบจนไม่เหลือใน undo history; thumbnail cache เป็น LRU มีเพดานและ `close()` bitmap; เพดานรวมทุกไฟล์; แจ้งเตือนเมื่อไฟล์ใหญ่เกิน
 - ไฟล์: `src/app/viewer/ThumbnailSidebar.tsx`, `src/app/viewer/tile-cache.ts`, `src/app/state/session-store.ts`, `src/workers/pdf.worker.ts`, `src/shared/errors.ts`
@@ -188,7 +203,7 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - Performance: วัด heap ของ worker ก่อน/หลังปิดเอกสาร
 
 ### H4 ข้อผิดพลาดและ UX
-- งาน: toast แจ้งเมื่อ merge/export/split ล้มเหลว พร้อมสาเหตุ; ชื่อไฟล์ export ตั้งจากชื่อไฟล์ต้นทาง; คำเตือน outline ใช้ชื่อไฟล์แทน id ภายใน; ย้ายข้อความ hard-code ใน `App.tsx` เข้า i18n; ปุ่ม Delete/Backspace ทำงานเฉพาะเมื่อ focus อยู่ใน viewer หรือ sidebar; export เมื่อไม่เหลือหน้าแจ้งผู้ใช้; แจ้งผู้ใช้เมื่อ export/split ถูกยกเลิกเพราะเปิดไฟล์อื่น (เช่น "ยกเลิกการส่งออกของ «ชื่อไฟล์» เพราะคุณเปิดไฟล์อื่น") โดยไม่กันการเปิดไฟล์ใหม่; error banner มีปุ่มปิด
+- งาน: toast แจ้งเมื่อ merge/export/split ล้มเหลว พร้อมสาเหตุ; ชื่อไฟล์ export ตั้งจากชื่อไฟล์ต้นทาง; คำเตือน outline ใช้ชื่อไฟล์แทน id ภายใน; ย้ายข้อความ hard-code ใน `App.tsx` เข้า i18n; ปุ่ม Delete/Backspace ทำงานเฉพาะเมื่อ focus อยู่ใน viewer หรือ sidebar; export เมื่อไม่เหลือหน้าแจ้งผู้ใช้; แจ้งผู้ใช้เมื่อ export/split ถูกยกเลิกเพราะเปิดไฟล์อื่น (เช่น "ยกเลิกการส่งออกของ «ชื่อไฟล์» เพราะคุณเปิดไฟล์อื่น") โดยไม่กันการเปิดไฟล์ใหม่; error banner มีปุ่มปิด; Split dialog และ Help dialog กด Escape ปิดได้ มี focus trap และคืน focus (ใช้ตัวช่วยเดียวกับ dialog รหัสผ่าน)
 - ไฟล์: `src/app/App.tsx`, `src/app/viewer/PdfViewer.tsx`, `src/app/viewer/SplitDialog.tsx`, `src/workers/pdf.worker.ts`, `src/app/i18n/*.ts`
 - เกณฑ์เสร็จ: e2e merge ไฟล์เสีย → เห็น toast ข้อผิดพลาด; unit test i18n ยืนยันไม่มีข้อความไทย/อังกฤษ hard-code ใน `src/app/**/*.tsx`; export ไฟล์ `รายงาน.pdf` ได้ชื่อเริ่มต้น `รายงาน_แก้ไข.pdf`
 
@@ -199,8 +214,8 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - Performance: WASM 10.4 MB cache ตอนใช้ครั้งแรก ไม่ precache ตอนติดตั้ง
 
 ### H6 เอกสารและโค้ดค้าง
-- งาน: ทำ R7a (แก้ถ้อยคำ "no analytics" ใน `docs/BRIEF.md` ตามหัวข้อ 8.1); แก้ `docs/CONTRACTS/*.md` ให้ตรง `src/shared/protocol.ts`; ติ๊ก `docs/TASKS.md`; แก้ลิงก์ `D:/_Projects/ALLPDF` ใน `docs/LOG.md` เป็น path สัมพัทธ์; ย้าย spike (`mupdf.worker.ts`, `roundtrip.worker.ts`, `shared/types.ts`) ไป `tests/fixtures` หรือลบ
-- เกณฑ์เสร็จ: ไม่มีชื่อ field ใน CONTRACTS ที่ไม่มีใน `protocol.ts`; `pnpm check` ผ่าน
+- งาน: ทำ R7a (แก้ถ้อยคำ "no analytics" ใน `docs/BRIEF.md` ตามหัวข้อ 8.1); แก้ `docs/CONTRACTS/*.md` ให้ตรง `src/shared/protocol.ts`; ติ๊ก `docs/TASKS.md`; แก้ลิงก์ `D:/_Projects/ALLPDF` ใน `docs/LOG.md` เป็น path สัมพัทธ์; ย้าย spike (`mupdf.worker.ts`, `roundtrip.worker.ts`, `shared/types.ts`) ไป `tests/fixtures` หรือลบ; จัดรูปแบบทั้ง repo ด้วย prettier ใน commit เดียวที่ไม่มีการแก้อื่นปน (ล้ม 84 ไฟล์ตั้งแต่ `phase-1`, 115 ไฟล์ที่ a8822ea) แล้วเพิ่ม `prettier --check` ใน `pnpm check` และ `ci.yml`
+- เกณฑ์เสร็จ: `prettier --check .` ผ่าน และ CI เรียกใช้; ไม่มีชื่อ field ใน CONTRACTS ที่ไม่มีใน `protocol.ts`; `pnpm check` ผ่าน
 
 ### H7 Thai test corpus
 - งาน: script สร้าง PDF ทดสอบแบบ synthetic: font ไทยฝังแบบ subset, font ไม่ฝัง, ToUnicode เสีย/ไม่มี, glyph ใน PUA (U+F700–F71A), หน้าสแกน (ภาพจากข้อความที่รู้คำตอบ), ฟอร์ม, annotation, ติดรหัส, ขนาดหน้าผสม, 2,000 หน้า
@@ -496,14 +511,15 @@ flowchart LR
 
 ## 12. สถานะการทำงาน
 
-ผู้ใช้อนุมัติให้เริ่มเมื่อ 2026-12-05 · Branch งาน: `phase-1h` (แตกจาก `phase-1`) · commit ในเครื่องเท่านั้น ยังไม่ push จนกว่าผู้ใช้สั่ง
+ผู้ใช้อนุมัติให้เริ่มเมื่อ 2026-12-05 · Branch งาน: `phase-1h` (แตกจาก `phase-1`) · ผู้ใช้อนุญาตให้ push ขึ้น `origin` เมื่อ 2026-12-05 (เฉพาะงานที่ผ่าน review, ห้าม force push, ห้ามแก้ history; Headcode เป็นผู้ push) · ผู้ใช้สั่งให้ทำต่อเนื่องจนจบ Phase 5 · ยังต้องถามผู้ใช้ก่อน deploy ขึ้นเว็บจริง
 
 | Task | สถานะ |
 |---|---|
 | H0 Baseline และเครื่องมือวัด | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — ยืนยันบั๊ก a–f ครบ 6 ข้อ; ข้อพบย้ายไป H0.1 |
 | H0.1 + H1a Session store | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก a และ f แก้แล้ว; `PdfViewer.tsx` 970 → 242 บรรทัด; ข้อพบ 3 ข้อย้ายไป H1a.1 |
 | H1a.1 + H1b Drop zone, dialog รหัสผ่าน, ข้อความ error | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก b แก้แล้ว; ข้อพบ 3 ข้อ (dialog และการลากวาง) ย้ายไป H1b.1 |
-| H1b.1 + H2a Render ฝั่ง main thread | ส่งให้ Builder แล้ว |
-| H2b → H3 → H4 → H5 → H6 (+R7a) → H7 | รอ |
+| H1b.1 + H2a Render ฝั่ง main thread | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก c แก้แล้ว (render ต่อ tile 3–8 → 1.00); push ถึง a8822ea; ข้อพบ 2 ข้อย้ายไป H2a.1 |
+| H2a.1 + H2b Render ฝั่ง worker | ส่งให้ Builder แล้ว |
+| H3 + H4 (ชุดเดียว) → H5 + H6 (+R7a) + H7 (ชุดเดียว) | รอ |
 
 ลำดับหลังจบ 1H: Phase 1.5 เป็นสายหลัก คู่ขนานกับ R1 → R7b → R7c → R7d
