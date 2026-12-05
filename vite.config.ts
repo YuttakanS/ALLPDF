@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
 import { WASM_CACHE_NAME } from './src/shared/cache-names';
+import { parseHeadersFile } from './src/shared/headers-file';
 
 export default defineConfig(({ command, mode }) => ({
   define: {
@@ -57,11 +59,11 @@ export default defineConfig(({ command, mode }) => ({
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
   },
+  // H5: the built app is served with the headers of public/_headers, the ones the
+  // host sends (Content-Security-Policy among them), so e2e tests run under them.
+  // The dev server keeps the two isolation headers only: hot reload needs inline script.
   preview: {
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp',
-    },
+    headers: parseHeadersFile(readFileSync(new URL('./public/_headers', import.meta.url), 'utf8')),
   },
   build: {
     target: 'es2022',
