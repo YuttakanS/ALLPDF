@@ -21,6 +21,7 @@ import type {
   PageRenderThumbnailResult,
   PageRenderTilePayload,
   PageRenderTileResult,
+  PageSize,
   WorkerAction,
   WorkerRequestEnvelope,
   WorkerResponseEnvelope,
@@ -131,6 +132,28 @@ function metricsSnapshot(reset: boolean): WorkerMetricsSnapshot {
   return snapshot;
 }
 
+/** Size of one page in points (CropBox, the file's /Rotate applied) and its /Rotate. */
+function measurePage(mupdf: typeof MuPdfType, doc: MuPdfType.PDFDocument, pageIndex: number): PageSize {
+  const page = doc.loadPage(pageIndex);
+  try {
+    const bounds = page.getBounds(mupdf.Page.CROP_BOX);
+    const width = Math.round(Math.abs(bounds[2] - bounds[0]) * 100) / 100;
+    const height = Math.round(Math.abs(bounds[3] - bounds[1]) * 100) / 100;
+    let rotate = 0;
+    try {
+      const rotObj = page.getObject().getInheritable('Rotate');
+      if (rotObj && rotObj.isNumber()) {
+        rotate = ((rotObj.asNumber() % 360) + 360) % 360;
+      }
+    } catch {
+      rotate = 0;
+    }
+    return { width, height, rotate };
+  } finally {
+    page.destroy();
+  }
+}
+
 export async function processWorkerRequest(
   request: WorkerRequestEnvelope
 ): Promise<{ reply: WorkerResponseEnvelope; transfers?: Transferable[] }> {
@@ -204,25 +227,10 @@ export async function processWorkerRequest(
           );
         }
 
-        const page = doc.loadPage(payload.pageIndex);
-        const bounds = page.getBounds(mupdf.Page.CROP_BOX);
-        const width = Math.round(Math.abs(bounds[2] - bounds[0]) * 100) / 100;
-        const height = Math.round(Math.abs(bounds[3] - bounds[1]) * 100) / 100;
-
-        let rotate = 0;
-        try {
-          const rotObj = page.getObject().getInheritable('Rotate');
-          if (rotObj && rotObj.isNumber()) {
-            rotate = ((rotObj.asNumber() % 360) + 360) % 360;
-          }
-        } catch {
-          rotate = 0;
-        }
-
         const result: DocPageSizeResult = {
           docId: payload.docId,
           pageIndex: payload.pageIndex,
-          size: { width, height, rotate },
+          size: measurePage(mupdf, doc, payload.pageIndex),
         };
 
         return {
@@ -238,7 +246,6 @@ export async function processWorkerRequest(
         }
 
         if (__ALLPDF_METRICS__) metricsBegin(id);
-        const page = doc.loadPage(payload.pageIndex);
         const { tileX, tileY, tileW, tileH, scale, generation } = payload;
 
         // Compose matrix mapping page coordinates to tile boundaries
@@ -247,22 +254,32 @@ export async function processWorkerRequest(
           mupdf.Matrix.translate(-tileX * scale, -tileY * scale)
         );
 
-        const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, tileW, tileH], true);
-        pixmap.clear(255); // default background: opaque white
-
-        const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
-        page.run(dev, ctm);
-        dev.close();
-
-        const pixels = pixmap.getPixels();
+        // H2b: the Page, Pixmap and DrawDevice are freed as soon as the pixels are
+        // copied out of MuPDF's heap, also when drawing throws (ADR-002 part 2)
+        let pixels: Uint8ClampedArray<ArrayBuffer>;
+        const page = doc.loadPage(payload.pageIndex);
+        try {
+          const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, tileW, tileH], true);
+          try {
+            pixmap.clear(255); // default background: opaque white
+            const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
+            try {
+              page.run(dev, ctm);
+              dev.close();
+            } finally {
+              dev.destroy();
+            }
+            pixels = new Uint8ClampedArray(pixmap.getPixels());
+          } finally {
+            pixmap.destroy();
+          }
+        } finally {
+          page.destroy();
+        }
 
         // Browser context: create ImageBitmap for zero-copy Transferable delivery
         if (typeof createImageBitmap === 'function' && typeof ImageData === 'function') {
-          const imgData = new ImageData(
-            new Uint8ClampedArray(pixels.buffer as ArrayBuffer, pixels.byteOffset, pixels.byteLength),
-            tileW,
-            tileH
-          );
+          const imgData = new ImageData(pixels, tileW, tileH);
           const bitmap = await createImageBitmap(imgData);
           if (__ALLPDF_METRICS__) {
             metricsRecordTile(metricsTileKey(payload), metricsElapsed(id));
@@ -283,11 +300,8 @@ export async function processWorkerRequest(
             transfers: [bitmap],
           };
         } else {
-          // Node/headless test fallback: transfer raw byte buffer
-          const rawBuffer = (pixels.buffer as ArrayBuffer).slice(
-            pixels.byteOffset,
-            pixels.byteOffset + pixels.byteLength
-          );
+          // Node/headless test fallback: transfer raw byte buffer (already a copy)
+          const rawBuffer = pixels.buffer;
           if (__ALLPDF_METRICS__) {
             metricsRecordTile(metricsTileKey(payload), metricsElapsed(id));
           }
@@ -317,30 +331,37 @@ export async function processWorkerRequest(
         }
 
         if (__ALLPDF_METRICS__) metricsBegin(id);
+        let thumbW: number;
+        let thumbH: number;
+        let pixels: Uint8ClampedArray<ArrayBuffer>;
         const page = doc.loadPage(payload.pageIndex);
-        const bounds = page.getBounds(mupdf.Page.CROP_BOX);
-        const pW = Math.abs(bounds[2] - bounds[0]);
-        const pH = Math.abs(bounds[3] - bounds[1]);
+        try {
+          const bounds = page.getBounds(mupdf.Page.CROP_BOX);
+          const pW = Math.abs(bounds[2] - bounds[0]);
+          const pH = Math.abs(bounds[3] - bounds[1]);
 
-        const maxDim = payload.maxDim ?? 140;
-        const scale = maxDim / Math.max(pW, pH);
+          const maxDim = payload.maxDim ?? 140;
+          const scale = maxDim / Math.max(pW, pH);
 
-        const ctm = mupdf.Matrix.scale(scale, scale);
-        const pixmap = page.toPixmap(ctm, mupdf.ColorSpace.DeviceRGB, true);
-        const thumbW = pixmap.getWidth();
-        const thumbH = pixmap.getHeight();
-        const pixels = pixmap.getPixels();
+          const ctm = mupdf.Matrix.scale(scale, scale);
+          const pixmap = page.toPixmap(ctm, mupdf.ColorSpace.DeviceRGB, true);
+          try {
+            thumbW = pixmap.getWidth();
+            thumbH = pixmap.getHeight();
+            pixels = new Uint8ClampedArray(pixmap.getPixels());
+          } finally {
+            pixmap.destroy();
+          }
+        } finally {
+          page.destroy();
+        }
         if (__ALLPDF_METRICS__ && metrics) {
           metrics.thumbnailRenders++;
           metrics.thumbnailRenderMsTotal += metricsElapsed(id);
         }
 
         if (typeof createImageBitmap === 'function' && typeof ImageData === 'function') {
-          const imgData = new ImageData(
-            new Uint8ClampedArray(pixels.buffer as ArrayBuffer, pixels.byteOffset, pixels.byteLength),
-            thumbW,
-            thumbH
-          );
+          const imgData = new ImageData(pixels, thumbW, thumbH);
           const bitmap = await createImageBitmap(imgData);
           const result: PageRenderThumbnailResult = {
             docId: payload.docId,
@@ -354,10 +375,7 @@ export async function processWorkerRequest(
             transfers: [bitmap],
           };
         } else {
-          const rawBuffer = (pixels.buffer as ArrayBuffer).slice(
-            pixels.byteOffset,
-            pixels.byteOffset + pixels.byteLength
-          );
+          const rawBuffer = pixels.buffer;
           const result: PageRenderThumbnailResult = {
             docId: payload.docId,
             pageIndex: payload.pageIndex,
@@ -375,75 +393,89 @@ export async function processWorkerRequest(
       case 'DOC_EXPORT_PAGES': {
         const payload = request.payload as DocExportPagesPayload;
         const dstDoc = new mupdf.PDFDocument();
-        const warnings: import('../shared/protocol').ExportWarning[] = [];
-        const inspectedDocIds = new Set<string>();
+        // H2b: the output document and its buffer are freed after use, also on error
+        try {
+          const warnings: import('../shared/protocol').ExportWarning[] = [];
+          const inspectedDocIds = new Set<string>();
 
-        // 1. Preserve document metadata (/Info) from the primary document
-        if (payload.pages.length > 0 && payload.pages[0]) {
-          const primaryDoc = activeDocs.get(payload.pages[0].sourceDocId);
-          if (primaryDoc) {
-            try {
-              const origInfo = primaryDoc.getTrailer().get('Info');
-              if (origInfo && !origInfo.isNull()) {
-                const graftedInfo = dstDoc.graftObject(origInfo);
-                dstDoc.getTrailer().put('Info', graftedInfo);
+          // 1. Preserve document metadata (/Info) from the primary document
+          if (payload.pages.length > 0 && payload.pages[0]) {
+            const primaryDoc = activeDocs.get(payload.pages[0].sourceDocId);
+            if (primaryDoc) {
+              try {
+                const origInfo = primaryDoc.getTrailer().get('Info');
+                if (origInfo && !origInfo.isNull()) {
+                  const graftedInfo = dstDoc.graftObject(origInfo);
+                  dstDoc.getTrailer().put('Info', graftedInfo);
+                }
+              } catch {
+                // Ignore metadata graft failure if structure is non-standard
               }
-            } catch {
-              // Ignore metadata graft failure if structure is non-standard
-            }
-          }
-        }
-
-        // 2. Graft each page and apply rotation deltas
-        for (let i = 0; i < payload.pages.length; i++) {
-          const pageSpec = payload.pages[i];
-          if (!pageSpec) continue;
-          const srcDoc = activeDocs.get(pageSpec.sourceDocId);
-          if (!srcDoc) {
-            throw new CorruptFileError(`Document ${pageSpec.sourceDocId} is not loaded or has been closed.`);
-          }
-
-          // Check for dropped outlines
-          if (!inspectedDocIds.has(pageSpec.sourceDocId)) {
-            inspectedDocIds.add(pageSpec.sourceDocId);
-            try {
-              if (srcDoc.loadOutline()) {
-                warnings.push({
-                  code: 'OUTLINES_DROPPED',
-                  messageEn: `Bookmarks/outlines from document ${pageSpec.sourceDocId} were dropped during export`,
-                  messageTh: `โครงร่างเอกสาร (Bookmarks) จากเอกสาร ${pageSpec.sourceDocId} ถูกตัดออกในการส่งออก`,
-                });
-              }
-            } catch {
-              // ignore
             }
           }
 
-          dstDoc.graftPage(-1, srcDoc, pageSpec.sourcePageIndex);
+          // 2. Graft each page and apply rotation deltas
+          for (let i = 0; i < payload.pages.length; i++) {
+            const pageSpec = payload.pages[i];
+            if (!pageSpec) continue;
+            const srcDoc = activeDocs.get(pageSpec.sourceDocId);
+            if (!srcDoc) {
+              throw new CorruptFileError(`Document ${pageSpec.sourceDocId} is not loaded or has been closed.`);
+            }
 
-          if (pageSpec.rotationDelta !== 0) {
-            const page = dstDoc.loadPage(dstDoc.countPages() - 1);
-            const pageObj = page.getObject();
-            const currentRotate = pageObj.get('Rotate')?.valueOf() ?? 0;
-            const effectiveRotate =
-              ((Number(currentRotate) + pageSpec.rotationDelta) % 360 + 360) % 360;
-            pageObj.put('Rotate', dstDoc.newInteger(effectiveRotate));
+            // Check for dropped outlines
+            if (!inspectedDocIds.has(pageSpec.sourceDocId)) {
+              inspectedDocIds.add(pageSpec.sourceDocId);
+              try {
+                if (srcDoc.loadOutline()) {
+                  warnings.push({
+                    code: 'OUTLINES_DROPPED',
+                    messageEn: `Bookmarks/outlines from document ${pageSpec.sourceDocId} were dropped during export`,
+                    messageTh: `โครงร่างเอกสาร (Bookmarks) จากเอกสาร ${pageSpec.sourceDocId} ถูกตัดออกในการส่งออก`,
+                  });
+                }
+              } catch {
+                // ignore
+              }
+            }
+
+            dstDoc.graftPage(-1, srcDoc, pageSpec.sourcePageIndex);
+
+            if (pageSpec.rotationDelta !== 0) {
+              const page = dstDoc.loadPage(dstDoc.countPages() - 1);
+              try {
+                const pageObj = page.getObject();
+                const currentRotate = pageObj.get('Rotate')?.valueOf() ?? 0;
+                const effectiveRotate =
+                  ((Number(currentRotate) + pageSpec.rotationDelta) % 360 + 360) % 360;
+                pageObj.put('Rotate', dstDoc.newInteger(effectiveRotate));
+              } finally {
+                page.destroy();
+              }
+            }
           }
+
+          const savedBuf = dstDoc.saveToBuffer('');
+          let outArray: Uint8Array<ArrayBuffer>;
+          try {
+            outArray = savedBuf.asUint8Array().slice();
+          } finally {
+            savedBuf.destroy();
+          }
+          const outBuffer = outArray.buffer;
+
+          const result: DocExportPagesResult = {
+            buffer: outBuffer,
+            warnings: warnings.length > 0 ? warnings : undefined,
+          };
+
+          return {
+            reply: { id, action, success: true, result },
+            transfers: [outBuffer],
+          };
+        } finally {
+          dstDoc.destroy();
         }
-
-        const savedBuf = dstDoc.saveToBuffer('');
-        const outArray = savedBuf.asUint8Array().slice();
-        const outBuffer = outArray.buffer;
-
-        const result: DocExportPagesResult = {
-          buffer: outBuffer,
-          warnings: warnings.length > 0 ? warnings : undefined,
-        };
-
-        return {
-          reply: { id, action, success: true, result },
-          transfers: [outBuffer],
-        };
       }
 
       case 'DOC_CLOSE': {
