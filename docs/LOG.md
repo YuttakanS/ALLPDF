@@ -310,3 +310,91 @@
 
 ### Open Questions
 - None.
+
+## Phase 1H / H0: Baseline and measurement tools (`branch: phase-1h`)
+
+H0 measures and adds tools only. It fixes no bug.
+
+### What Was Done
+- **Worker counters, dev/test only** (`src/workers/pdf.worker.ts`, `src/shared/protocol.ts`, `src/engine/worker-client.ts`): new `DEBUG_METRICS` action returns renders per tile key, tile render time (sum/max), thumbnail renders, successful `DOC_OPEN` count, open document count, worker in-flight requests, and the main-thread request queue (now/peak). Exposed as `window.__ALLPDF_DEBUG__.metrics(reset?)`.
+  - Every use is guarded by the compile-time flag `__ALLPDF_METRICS__` (`src/shared/build-flags.d.ts`): `false` only for the production build (`vite build`), `true` for `vite dev`, `vite build --mode metrics` and Vitest.
+  - Proof of zero production cost: production `pdf.worker` (6,094 B) and `index` (297,110 B) chunks have the same byte length as a build of `phase-1`; only minifier names differ. `tests/e2e/prod-bundle.spec.ts` fails if any metrics marker appears in the served production JS.
+- **Metrics build for e2e**: `pnpm build:metrics` → `dist-metrics/`, served on port 4174. Playwright projects: `chromium` (production `dist`, existing specs), `metrics` (`*.metrics.spec.ts`), `perf` (`perf-baseline.spec.ts`, runs after the other two, one test at a time).
+- **Synthetic content PDF** (`tests/helpers/synthetic-pdf.ts`): `createSyntheticPdf({ content: true })` gives every page a tinted full-page background, ~45 text lines (Helvetica / Helvetica-Bold), one of 8 raster images (320×240), and vector art (grid, bezier pie, line series). Deterministic (seeded PRNG). No pixel is pure white, so tests treat pure white canvas pixels as "not drawn". Blank mode is unchanged. 100 pages = 1.81 MB, 500 pages = 2.63 MB, generated in ~80 / ~150 ms.
+- **Perf baseline** (`tests/e2e/perf-baseline.spec.ts`, helpers in `tests/helpers/perf-probe.ts`): prints one `[H0-PERF]` JSON line per test and attaches it to the HTML report.
+- **Bug confirmation** (`tests/e2e/h0-bugs.metrics.spec.ts`): one test per suspected bug, asserting the correct behaviour, marked `test.fail()`. Run with `H0_UNMARKED=1` to see the raw failures. Two control tests must pass.
+- Unit tests: `tests/unit/synthetic-pdf.test.ts`, `tests/unit/worker-metrics.test.ts`.
+
+### Baseline: commands before H0 (branch `phase-1h` = `phase-1` + PLAN.md, fresh `pnpm install`)
+| Command | Result | Time |
+|---|---|---|
+| `pnpm check` | pass: lint 0 errors, typecheck 0 errors, 9 files / 42 tests | 8.6 s |
+| `pnpm build` | pass (warnings only: `node:fs` / `module` externalized by mupdf) | 9.2 s |
+| `pnpm exec playwright install chromium` | pass (chromium-1248 already installed) | 0.5 s |
+| `pnpm test:e2e` run 1 | **fail: 1 failed / 7 passed** — `viewer.spec.ts:75` expected 0 long tasks > 50 ms, received 1 | 5.5 s |
+| `pnpm test:e2e` runs 2–4 | pass: 8 / 8 | 3.8 s each |
+| `viewer.spec.ts` alone, 1 worker, ×3 | pass ×3 | 2.4 s each |
+
+The failure is intermittent (1 of 4 full runs). Not fixed in H0. Likely cause (not proven): that test opens `/?synthetic=100`, which builds the demo PDF with MuPDF on the main thread (`App.tsx:30`, H5), while other specs run in parallel.
+
+### Commands after H0
+| Command | Result | Time |
+|---|---|---|
+| `pnpm check` | pass: 11 files / 47 tests | 5 s |
+| `pnpm build` | pass | 5 s |
+| `pnpm test:e2e` ×3 | pass ×3: 20 / 20 (chromium 9, metrics 8 incl. 6 expected failures, perf 3) | 41–42 s |
+
+### Performance baseline
+Setup: headless Chromium 1.64.1 (Playwright), 1280×720 viewport, DPR 1 unless noted, production React, metrics build. Machine: Intel Core i7-14700KF, 32 GB RAM, Windows 11. Values: median (min–max) of 3 runs of the `perf` project. Targets from PLAN.md section 2.
+
+| Metric | 100 pages | 500 pages | Target |
+|---|---|---|---|
+| File size | 1.81 MB | 2.63 MB | — |
+| First tile drawn after file chosen | 175 ms (114–185) | 119 ms (117–125) | — |
+| First page fully drawn (visible part) | 299 ms (114–310) | 119 ms (117–125) | ≤ 2,000 ms |
+| Renders per tile, open (no scroll/zoom) | **8.0** (1.67–8.04), one tile up to 19× | **1.83** (1.67–2.04), up to 8× | ≤ 1.1 |
+| Renders per tile, scroll top→bottom (20 steps, 100 ms apart) | **4.1** (4.01–4.11), 2,396 renders / 585 tiles | **4.15** (4.15–4.21), 2,430 / 585 | ≤ 1.1 |
+| Renders per tile, zoom 100→400% (20 clicks) | **3.7** (3.67–3.99), 2,501 / 676, one tile up to 34× | **3.73** (3.66–4.26), 2,523 / 676 | ≤ 1.1 |
+| Worker queue peak (main-thread pending requests): open / scroll / zoom | 50 / 93 / 137 | 26 / 88 / 141 | — |
+| Queue empty after scroll stops (idle wait − 600 ms quiet window) | ~230 ms | ~230 ms | ≤ 1,000 ms (H2) |
+| Queue empty after zoom stops | ~940 ms | ~960 ms | — |
+| Tile render time in worker, avg / max | 1.0 ms / 17 ms | 1.0 ms / 19 ms | — |
+| Long tasks > 50 ms during scroll | 0 | 0 | 0 |
+| Long tasks > 50 ms during zoom | 0 | 0 | 0 |
+| Long tasks > 50 ms from file chosen to idle (excl. the task below) | 0 | 0 | 0 |
+| Long task containing the file input event | 1 × 89 ms | 1 × 128 ms | (see note) |
+| Page canvas backing store at 400%, DPR 1 | 31.0 MB (1 canvas) | 31.0 MB (1 canvas) | ≤ 256 MB |
+| All canvases at 400%, DPR 1 | 31.4 MB | 31.4 MB | — |
+| Tile cache entries at 400% (≤ 256 KB each) | 287 | 292 | ≤ 128 MB |
+| JS heap at end | 12.7 MB | 15.2 MB | — |
+
+DPR 2, 100 pages, zoom to 400%: page canvas backing store **124.1 MB** for one page canvas; renders per tile 3.29 (2.81–3.31), 8,475 renders / 2,573 tiles, one tile up to 61×; queue peak 885; queue empty after ~6.0 s; 0 long tasks; first page fully drawn 1,251 ms (424–1,275).
+
+Notes on the numbers:
+- Open time is bimodal in both sizes across all 13 runs per size: either ~115–125 ms with ~1.3–2 renders per tile, or ~290–345 ms with ~7–8 renders per tile. Likely cause (not proven): in the fast mode several tiles finish within one React batch, so fewer re-request rounds happen. The 500-page medians above landed in the fast mode; earlier runs of the same file gave 287–329 ms.
+- "Renders per tile" = worker tile renders ÷ distinct tile keys in that phase. It covers every tile the viewer requested (visible area ± 1 viewport buffer).
+- The long task containing the file input event scales with file size (89 ms for 1.8 MB, 128 ms for 2.6 MB). Playwright's `setInputFiles` decodes the file inside the page, so this is mostly test-harness cost. Not attributed to the app.
+- Synthetic pages are light (1 ms per tile). Real scanned or vector-heavy PDFs will render much slower per tile, so the 4–8× duplicate renders will cost proportionally more there.
+- Canvas memory was taken only at 400% after zooming from the top (one page canvas mounted). Peak canvas memory at other zoom levels and scroll positions was not measured.
+- The tile cache byte count is not exposed; the entry count comes from the toolbar counter.
+
+### Suspected bugs a–f (`tests/e2e/h0-bugs.metrics.spec.ts`)
+Every test fails at its final assertion when run unmarked (`H0_UNMARKED=1`); setup steps pass.
+
+| Item | Result | Test | Evidence (unmarked failure) |
+|---|---|---|---|
+| a) Second file via Open still shows the first file (`App.tsx:160`, `PdfViewer.tsx:79`) | **Confirmed bug** | `a) opening a second file with Open shows the new file [H1]` | toolbar expected `/ 5`, received `/ 3` |
+| b) Drop on the empty start screen does not open (`App.tsx:158`) | **Confirmed bug** | `b) dropping a PDF on the empty start screen opens it [H1]` + control `b-control)` (passes: same drop event merges into an open viewer) | no page container after 5 s |
+| c) Tiles rendered repeatedly (`PageView.tsx:134`, `PdfViewer.tsx:960`) | **Confirmed bug** (symptom: duplicate renders on a static view; cause by code reading: new `onTileRendered` arrow per render reruns the effect and drops in-flight results) | `c) each visible tile is rendered at most ~once on a static view [H2]` | renders per tile 4.67, expected ≤ 1.1 |
+| d) Page rotated 180° at 400% shows white area (`PageView.tsx:72`) | **Confirmed bug** | `d) page rotated 180 degrees, zoom 400%: visible part fully drawn [H2]` + control `d-control)` (passes: 0° at 400% fully drawn) | 144 of 144 visible sample points pure white |
+| e) Merge of a broken file gives no message (`PdfViewer.tsx:369`) | **Confirmed bug** | `e) merging a broken file shows an error message to the user [H4]` | console shows `Failed to open PDF for merge`, no toast or error banner within 3 s |
+| f) Worker document not closed when a new file is opened | **Confirmed bug** | `f) opening a new file closes the previous document in the worker [H1/H3]` | worker open documents expected 1, received 2 |
+
+The task that fixes each bug removes its `test.fail()` marker (H1: a, b, f; H2: c, d; H4: e; H3 also covers f).
+
+### Dependencies Added
+- None.
+
+### Open Questions
+- The pre-existing `viewer.spec.ts` long-task assertion is intermittent (1 of 4 runs before H0, 0 of 3 after). Fix belongs with H5 (move the demo PDF off the main thread) or the test should stop counting app-load long tasks.
+- `App.tsx` lazily imports `tests/helpers/synthetic-pdf.ts` for the demo button, so the new content-mode generator also lands in the lazy `synthetic-pdf` production chunk (88,186 → 91,986 B, loaded only by the demo button). H5 moves this file to dev-only.
