@@ -11,11 +11,11 @@ export const AppContent: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // H1a step (b): same behaviour as before the store: a second file is opened in the
-  // worker but the viewer keeps the first one (bug a/f, fixed in the next step).
+  // Every opened file starts a new session: the store ends the old one (page model,
+  // selection, undo history, tile and thumbnail caches) and closes all of its
+  // documents in the worker. A file that fails to open leaves the current session.
   const openDocument = useCallback(
     (pdf: PdfDocument, name: string | null) => {
-      if (store.session) return;
       void store.openSession(pdf, name);
     },
     [store]
@@ -62,7 +62,7 @@ export const AppContent: React.FC = () => {
     try {
       const buffer = await file.arrayBuffer();
       const pdf = await PdfDocument.open(buffer);
-      openDocument(pdf, null);
+      openDocument(pdf, file.name);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
