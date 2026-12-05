@@ -14,7 +14,7 @@
       "file": "thai-embedded-subset.pdf",
       "description": "Thai and Latin text in a Thai font embedded as a subset, with a correct ToUnicode map. A4 portrait and A4 landscape.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
       "pages": 2,
       "pageSizes": [
         "595 x 842, rotate 0",
@@ -49,7 +49,7 @@
       "file": "thai_embedded_sample.pdf",
       "description": "Thai text in an embedded subset font, a Thai title in the document information, a Letter portrait page and a Letter landscape page with /Rotate 90.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
       "pages": 2,
       "pageSizes": [
         "612 x 792, rotate 0",
@@ -83,9 +83,9 @@
     },
     {
       "file": "thai-not-embedded.pdf",
-      "description": "The same text with the font named but not embedded: the viewer must choose a font of its own.",
+      "description": "The same text with the font named but not embedded (simple TrueType font, TIS-620 codes): the viewer must choose a font of its own.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 (made for this project, no third-party content)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). No font program in the file",
       "pages": 2,
       "pageSizes": [
         "595 x 842, rotate 0",
@@ -113,15 +113,15 @@
           "The quick brown fox 0123456789"
         ]
       ],
-      "notes": "The glyph ids in the page are those of Sarabun; with another font the picture may show other glyphs. The ToUnicode map is correct.",
-      "bytes": 7215,
-      "sha256": "fa08b7dd58f8f65143e53e2a51200f73a770319567491200d037b0ad7e71b997"
+      "notes": "A simple TrueType font, one byte per character in TIS-620 order, /Encoding with /Differences that name each Thai glyph (uni0E01 ...), widths of Sarabun, a font descriptor without a font program, and a correct ToUnicode map. What is drawn depends on the font the viewer puts in its place; a viewer without a Thai font draws nothing or boxes.",
+      "bytes": 4243,
+      "sha256": "c701dcbaa3a86b28564f5cc4324dc775c6514a5385b3642cc596f7953eff835a"
     },
     {
       "file": "thai-tounicode-missing.pdf",
       "description": "Embedded subset font without a ToUnicode map: the page looks right, but the file does not say which characters the glyphs are.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
       "pages": 2,
       "pageSizes": [
         "595 x 842, rotate 0",
@@ -157,7 +157,7 @@
       "file": "thai-tounicode-wrong.pdf",
       "description": "Embedded subset font with a well-formed ToUnicode map that is wrong: every glyph is mapped to a Latin capital letter.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
       "pages": 2,
       "pageSizes": [
         "595 x 842, rotate 0",
@@ -193,7 +193,7 @@
       "file": "thai-pua-glyphs.pdf",
       "description": "Embedded subset font whose ToUnicode map gives Private Use Area code points (U+F700 to U+F71A) for marks and two consonants, as old Thai fonts did.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
       "pages": 2,
       "pageSizes": [
         "595 x 842, rotate 0",
@@ -221,16 +221,16 @@
           "The quick brown fox 0123456789"
         ]
       ],
-      "extractionGives": "ภาษาไทยเปนภาษาทมวรรณยกต\nนำใจ ผให กต านะ ปา\nเดกๆ วงเลนทสนามหา ๑๒๓๔๕\nThe quick brown fox 0123456789",
-      "notes": "Mapping used (Thai character -> PUA code point): U+0E0D -> U+F700, U+0E34 -> U+F701, U+0E35 -> U+F702, U+0E36 -> U+F703, U+0E37 -> U+F704, U+0E48 -> U+F70A, U+0E49 -> U+F70B, U+0E4A -> U+F70C, U+0E4B -> U+F70D, U+0E4C -> U+F70E, U+0E10 -> U+F70F, U+0E31 -> U+F710, U+0E47 -> U+F712, U+0E38 -> U+F718, U+0E39 -> U+F719, U+0E3A -> U+F71A",
-      "bytes": 11612,
-      "sha256": "b75cfffce2c00ea59e4c564b067e1c1ff1b818f19f9370f7be78bf752bfaeab2"
+      "extractionGives": "ภาษาไทยเปนภาษาทมวรรณยกต\nนำใจ ผให กต านะ ปา\nเดกๆ วงเลนทสนามหา ๑๒๓๔๕\nThe quick brown fox 0123456789",
+      "notes": "Mapping used (Thai character -> PUA code point): U+0E0D -> U+F70F, U+0E10 -> U+F700, U+0E31 -> U+F710, U+0E34 -> U+F701, U+0E35 -> U+F702, U+0E36 -> U+F703, U+0E37 -> U+F704, U+0E47 -> U+F712, U+0E38 -> U+F718, U+0E39 -> U+F719, U+0E3A -> U+F71A, U+0E48 -> U+F70A, U+0E49 -> U+F70B, U+0E4A -> U+F70C, U+0E4B -> U+F70D, U+0E4C -> U+F70E",
+      "bytes": 11610,
+      "sha256": "44fcf3cfb0bdceb35a07b653ccd0f1eb8f0cd7ed2f506d077d49f237b4684306"
     },
     {
       "file": "thai-scanned.pdf",
       "description": "A page that is only a picture (150 dpi, grey) of the Thai text page, as a scanner gives: no text in the file.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 (made for this project, no third-party content)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). No font program in the file; the picture shows glyphs of Sarabun (SIL Open Font License 1.1, test-corpus/fonts/OFL.txt)",
       "pages": 1,
       "pageSizes": [
         "595 x 842, rotate 0"
@@ -253,7 +253,7 @@
       "file": "thai-form.pdf",
       "description": "The Thai text page with a form: text field \"name\" (value \"Somchai Jaidee\"), empty text field \"note\", check box \"agree\" (ticked).",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
       "pages": 1,
       "pageSizes": [
         "595 x 842, rotate 0"
@@ -267,6 +267,12 @@
         },
         {
           "name": "Helvetica",
+          "embedded": false,
+          "subset": false,
+          "toUnicode": "missing"
+        },
+        {
+          "name": "ZapfDingbats",
           "embedded": false,
           "subset": false,
           "toUnicode": "missing"
@@ -288,7 +294,7 @@
       "file": "thai-annotations.pdf",
       "description": "The Thai text page with a highlight over the first line and a note; both carry Thai text as their content.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
       "pages": 1,
       "pageSizes": [
         "595 x 842, rotate 0"
@@ -317,7 +323,7 @@
       "file": "thai-password.pdf",
       "description": "The two Thai text pages, protected: the password is needed to open the file.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
       "pages": 2,
       "pageSizes": [
         "595 x 842, rotate 0",
@@ -354,7 +360,7 @@
       "file": "mixed-sizes.pdf",
       "description": "Seven pages of different sizes and rotations, each labelled with its size.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 (made for this project, no third-party content)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). No font program in the file",
       "pages": 7,
       "pageSizes": [
         "595 x 842, rotate 0",
@@ -403,7 +409,7 @@
       "file": "pages-2000.pdf",
       "description": "2,000 A4 pages, portrait and landscape in turn, each with its number.",
       "source": "synthetic: scripts/build-corpus.ts",
-      "license": "CC0-1.0 (made for this project, no third-party content)",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). No font program in the file",
       "pages": 2000,
       "pageSizes": [
         "595 x 842, rotate 0 (odd pages)",

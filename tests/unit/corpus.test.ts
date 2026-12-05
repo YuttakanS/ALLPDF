@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as mupdf from 'mupdf';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import {
   buildCorpus,
@@ -85,7 +86,9 @@ describe('H7: the corpus is what the script makes', () => {
     expect(manifest.files.map((f) => f.file).sort()).toEqual(pdfs);
     for (const entry of manifest.files) {
       expect(entry.source, entry.file).toMatch(/^synthetic: /);
-      expect(entry.license, entry.file).toMatch(/CC0/);
+      expect(entry.license, entry.file).toMatch(/repository's license/);
+      // Review of H7: no license is declared that the owner has not chosen
+      expect(entry.license, entry.file).not.toMatch(/CC0|public domain/i);
       expect(entry.text.length, entry.file).toBeGreaterThan(0);
       expect(entry.description.length, entry.file).toBeGreaterThan(20);
     }
@@ -96,16 +99,58 @@ describe('H7: the corpus is what the script makes', () => {
   it('no file carries a font program other than Sarabun', () => {
     for (const entry of manifest.files) {
       const doc = open(entry.file, entry.password);
-      for (let i = 0; i < Math.min(doc.countPages(), 3); i++) {
-        for (const font of fontsOf(doc, i)) {
-          const name = font.get('BaseFont').asName();
-          expect(name, entry.file).toMatch(/^([A-Z]{6}\+)?Sarabun$|^Helvetica$|^ZapfDingbats$/);
-          // The standard fonts are named only, never embedded
-          if (!name.endsWith('Sarabun'))
-            expect(font.get('FontDescriptor').isNull(), `${entry.file} ${name}`).toBe(true);
+      // Every object of the file, not only the fonts of the pages (forms and
+      // annotations have resources of their own)
+      const names: string[] = [];
+      for (let n = 1; n < doc.countObjects(); n++) {
+        const obj = doc.newIndirect(n).resolve();
+        if (!obj.isDictionary()) continue;
+        if (obj.get('Type').isName() && obj.get('Type').asName() === 'Font') {
+          names.push(obj.get('BaseFont').asName());
+        }
+        for (const key of ['FontFile', 'FontFile2', 'FontFile3']) {
+          if (obj.get(key).isNull()) continue;
+          expect(obj.get('FontName').asName(), `${entry.file}: ${key}`).toMatch(
+            /^[A-Z]{6}\+Sarabun$/
+          );
         }
       }
+      for (const name of names) {
+        expect(name, entry.file).toMatch(/^([A-Z]{6}\+)?Sarabun$|^Helvetica$|^ZapfDingbats$/);
+      }
+      // The manifest names every font of the file
+      const listed = entry.fonts
+        .map((f) => (f.name === 'Sarabun-Regular' ? 'Sarabun' : f.name))
+        .sort();
+      expect(
+        [...new Set(names.map((n) => n.replace(/^[A-Z]{6}\+/, '')))].sort(),
+        entry.file
+      ).toEqual(listed);
       doc.destroy();
+    }
+  });
+
+  it('a second reader (pdf.js) opens every file and sees the same pages and text', async () => {
+    // Review of H7: MuPDF wrote the files; a check with MuPDF alone could not see a
+    // file that only MuPDF accepts
+    const squeeze = (text: string) => text.replace(/\s+/g, '');
+    for (const entry of manifest.files) {
+      const pdf = await pdfjsLib.getDocument({
+        data: committed(entry.file),
+        password: entry.password,
+        verbosity: 0,
+      }).promise;
+      expect(pdf.numPages, entry.file).toBe(entry.pages);
+      const content = await (await pdf.getPage(1)).getTextContent();
+      const text = squeeze(content.items.map((item) => ('str' in item ? item.str : '')).join(''));
+      const mupdfText = squeeze(linesOf(open(entry.file, entry.password)).join(''));
+      if (entry.file === 'thai-tounicode-missing.pdf') {
+        // No map: what comes out is the reader's guess, and it is not the text
+        expect(text).not.toBe(squeeze(THAI_LINES.join('')));
+      } else {
+        expect(text, entry.file).toBe(mupdfText);
+      }
+      await pdf.cleanup();
     }
   });
 });
@@ -136,15 +181,31 @@ describe('H7: each file has the property it is there for', () => {
     expect(linesOf(doc)).toEqual([...THAI_LINES]);
   });
 
-  it('thai-not-embedded: the font is named, its program is not in the file', () => {
+  it('thai-not-embedded: a simple font with an encoding and widths, no font program, the text comes out', () => {
     const doc = open('thai-not-embedded.pdf');
     const [font] = fontsOf(doc);
+    expect(font!.get('Subtype').asName()).toBe('TrueType');
     expect(font!.get('BaseFont').asName()).toBe('Sarabun');
-    expect(descriptorOf(font!).get('FontFile2').isNull()).toBe(true);
-    expect(font!.get('ToUnicode').isStream()).toBe(true);
-    expect(committed('thai-not-embedded.pdf').length).toBeLessThan(
-      committed('thai-embedded-subset.pdf').length
-    );
+    const descriptor = font!.get('FontDescriptor');
+    expect(descriptor.isDictionary()).toBe(true);
+    for (const key of ['FontFile', 'FontFile2', 'FontFile3'])
+      expect(descriptor.get(key).isNull()).toBe(true);
+    // What a viewer needs to draw the text with a font of its own
+    const differences = font!.get('Encoding').get('Differences');
+    expect(differences.get(0).asNumber()).toBe(0xa1);
+    expect(differences.get(1).asName()).toBe('uni0E01');
+    const first = font!.get('FirstChar').asNumber();
+    expect(font!.get('Widths').length).toBe(font!.get('LastChar').asNumber() - first + 1);
+    expect(
+      font!
+        .get('Widths')
+        .get(0xa1 - first)
+        .asNumber()
+    ).toBeGreaterThan(300);
+    for (const page of [0, 1]) expect(linesOf(doc, page)).toEqual([...THAI_LINES]);
+    // One byte per character: KO KAI is 0xA1 in the page
+    const content = doc.findPage(0).get('Contents').readStream().asString();
+    expect(content).toContain('<C0D2C9D2E4B7C2');
   });
 
   it('thai-tounicode-missing: no ToUnicode map', () => {
@@ -161,19 +222,47 @@ describe('H7: each file has the property it is there for', () => {
     expect(text).toMatch(/^[A-Z ]+$/);
   });
 
-  it('thai-pua-glyphs: extraction gives the Private Use Area code points the manifest says', () => {
+  it('thai-pua-glyphs: extraction gives the Private Use Area code points of the Windows Thai fonts', () => {
     const doc = open('thai-pua-glyphs.pdf');
     const entry = manifest.files.find((f) => f.file === 'thai-pua-glyphs.pdf')!;
     expect(linesOf(doc)).toEqual(entry.extractionGives!.split('\n'));
-    const text = linesOf(doc).join('');
-    const pua = [...text].filter((ch) => ch >= '' && ch <= '');
-    expect(pua.length).toBeGreaterThan(15);
-    // Every code point is in the range and maps back to the text that was written
-    const back = Object.fromEntries(Object.entries(PUA_FOR).map(([ch, p]) => [p, ch]));
-    expect(linesOf(doc).map((l) => [...l].map((ch) => back[ch] ?? ch).join(''))).toEqual([
-      ...THAI_LINES,
-    ]);
-    for (const p of Object.values(PUA_FOR)) expect(p >= '' && p <= '').toBe(true);
+    const inRange = (ch: string) => ch.codePointAt(0)! >= 0xf700 && ch.codePointAt(0)! <= 0xf71a;
+    expect([...linesOf(doc).join('')].filter(inRange).length).toBeGreaterThan(15);
+    for (const p of Object.values(PUA_FOR)) expect(inRange(p)).toBe(true);
+
+    // Review of H7: the table is checked against values written here, not against
+    // itself. Thai code point -> PUA code point, as in HarfBuzz hb-ot-shaper-thai.cc
+    // (Windows column). YO YING and THO THAN were the wrong way round
+    const expected: Array<[number, number]> = [
+      [0x0e0d, 0xf70f],
+      [0x0e10, 0xf700],
+      [0x0e31, 0xf710],
+      [0x0e34, 0xf701],
+      [0x0e35, 0xf702],
+      [0x0e36, 0xf703],
+      [0x0e37, 0xf704],
+      [0x0e47, 0xf712],
+      [0x0e38, 0xf718],
+      [0x0e39, 0xf719],
+      [0x0e3a, 0xf71a],
+      [0x0e48, 0xf70a],
+      [0x0e49, 0xf70b],
+      [0x0e4a, 0xf70c],
+      [0x0e4b, 0xf70d],
+      [0x0e4c, 0xf70e],
+    ];
+    const table = Object.entries(PUA_FOR).map(([ch, p]) => [ch.codePointAt(0), p.codePointAt(0)]);
+    expect(table.sort()).toEqual(expected.sort());
+    // The second line has both consonants: "กตัญญู ฐานะ"
+    const second = [...linesOf(doc)[1]!].map((ch) => ch.codePointAt(0));
+    expect(second.filter((cp) => cp === 0xf70f).length).toBe(5);
+    expect(second.filter((cp) => cp === 0xf700).length).toBe(1);
+
+    const back = new Map(expected.map(([thai, pua]) => [pua, String.fromCodePoint(thai)]));
+    const restored = linesOf(doc).map((l) =>
+      [...l].map((ch) => back.get(ch.codePointAt(0)!) ?? ch).join('')
+    );
+    expect(restored).toEqual([...THAI_LINES]);
   });
 
   it('thai-scanned: one picture, no text, no font', () => {

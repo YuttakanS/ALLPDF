@@ -31,24 +31,28 @@ export const THAI_LINES = [
  * Private Use Area code points that old Thai fonts used for shifted or cut variants of
  * marks and two consonants (U+F700 to U+F71A). A file made with such a font gives
  * these code points on text extraction instead of the Thai letters.
+ *
+ * The pairs are those of the Windows Thai fonts, as in HarfBuzz (hb-ot-shaper-thai.cc,
+ * the Windows column of its mapping tables). Written as escapes: the characters are
+ * invisible in an editor.
  */
 export const PUA_FOR: Readonly<Record<string, string>> = {
-  ญ: '', // yo ying without its lower part
-  'ิ': '', // sara i, shifted left
-  'ี': '',
-  'ึ': '',
-  'ื': '',
-  '่': '', // mai ek, low
-  '้': '',
-  '๊': '',
-  '๋': '',
-  '์': '',
-  ฐ: '', // tho than without its lower part
-  'ั': '', // mai han akat, shifted left
-  '็': '', // mai tai khu, shifted left
-  'ุ': '', // sara u, low
-  'ู': '',
-  'ฺ': '',
+  '\u0E0D': '\uF70F', // yo ying without its lower part
+  '\u0E10': '\uF700', // tho than without its lower part
+  '\u0E31': '\uF710', // mai han akat, shifted left
+  '\u0E34': '\uF701', // sara i, shifted left
+  '\u0E35': '\uF702', // sara ii, shifted left
+  '\u0E36': '\uF703', // sara ue, shifted left
+  '\u0E37': '\uF704', // sara uee, shifted left
+  '\u0E47': '\uF712', // mai tai khu, shifted left
+  '\u0E38': '\uF718', // sara u, low
+  '\u0E39': '\uF719', // sara uu, low
+  '\u0E3A': '\uF71A', // phinthu, low
+  '\u0E48': '\uF70A', // mai ek, low
+  '\u0E49': '\uF70B', // mai tho, low
+  '\u0E4A': '\uF70C', // mai tri, low
+  '\u0E4B': '\uF70D', // mai chattawa, low
+  '\u0E4C': '\uF70E', // thanthakhat, low
 };
 
 export interface CorpusEntry {
@@ -82,9 +86,11 @@ export interface CorpusFile {
 }
 
 const SOURCE = 'synthetic: scripts/build-corpus.ts';
-const LICENSE =
-  'CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)';
-const LICENSE_NO_FONT = 'CC0-1.0 (made for this project, no third-party content)';
+const OWN =
+  "made for this project by the script, no third-party content; covered by the repository's license (LICENSE)";
+const LICENSE = `The document: ${OWN}. The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)`;
+const LICENSE_NO_FONT = `The document: ${OWN}. No font program in the file`;
+const LICENSE_PICTURE = `The document: ${OWN}. No font program in the file; the picture shows glyphs of Sarabun (SIL Open Font License 1.1, test-corpus/fonts/OFL.txt)`;
 
 const A4: [number, number] = [595, 842];
 const A4_LANDSCAPE: [number, number] = [842, 595];
@@ -172,8 +178,13 @@ function addTextPage(
   return page;
 }
 
-/** A ToUnicode CMap for a Type0 / Identity-H font: glyph id -> text */
-function toUnicodeCMap(pairs: ReadonlyArray<[number, string]>): string {
+/** A ToUnicode CMap: character code (for Identity-H the glyph id) -> text */
+function toUnicodeCMap(pairs: ReadonlyArray<[number, string]>, codeBytes: 1 | 2 = 2): string {
+  const code = (n: number) =>
+    n
+      .toString(16)
+      .toUpperCase()
+      .padStart(codeBytes * 2, '0');
   const sorted = [...pairs].sort((a, b) => a[0] - b[0]);
   const lines = [
     '/CIDInit /ProcSet findresource begin',
@@ -183,7 +194,7 @@ function toUnicodeCMap(pairs: ReadonlyArray<[number, string]>): string {
     '/CMapName /Adobe-Identity-UCS def',
     '/CMapType 2 def',
     '1 begincodespacerange',
-    '<0000> <FFFF>',
+    codeBytes === 2 ? '<0000> <FFFF>' : '<00> <FF>',
     'endcodespacerange',
   ];
   for (let i = 0; i < sorted.length; i += 100) {
@@ -196,7 +207,7 @@ function toUnicodeCMap(pairs: ReadonlyArray<[number, string]>): string {
           ? [0xd800 + ((cp - 0x10000) >> 10), 0xdc00 + ((cp - 0x10000) & 0x3ff)]
           : [cp];
       });
-      lines.push(`<${hex4(gid)}> <${utf16.map(hex4).join('')}>`);
+      lines.push(`<${code(gid)}> <${utf16.map(hex4).join('')}>`);
     }
     lines.push('endbfchar');
   }
@@ -226,8 +237,6 @@ function setInfo(doc: Doc, title: string): void {
 }
 
 interface ThaiDocOptions {
-  /** Keep the font program in the file (default) or leave only its description */
-  embed?: boolean;
   toUnicode?: 'correct' | 'missing' | 'wrong' | 'pua';
   /** [width, height, /Rotate] of each page; every page shows THAI_LINES */
   pages?: Array<[number, number, Rotate]>;
@@ -236,7 +245,6 @@ interface ThaiDocOptions {
 
 function thaiDoc(fontBytes: Uint8Array, options: ThaiDocOptions = {}): Doc {
   const {
-    embed = true,
     toUnicode = 'correct',
     pages = [
       [...A4, 0],
@@ -250,20 +258,8 @@ function thaiDoc(fontBytes: Uint8Array, options: ThaiDocOptions = {}): Doc {
   for (const [w, h, rotate] of pages) addTextPage(doc, fontRef, font, THAI_LINES, [w, h], rotate);
   if (title) setInfo(doc, title);
 
-  if (embed) {
-    // Only the glyphs in use stay in the font program
-    doc.subsetFonts();
-  } else {
-    fontRef.get('DescendantFonts').get(0).get('FontDescriptor').delete('FontFile2');
-    // Without a subset there is no subset tag: the plain font name
-    fontRef.put('BaseFont', doc.newName('Sarabun'));
-    fontRef.get('DescendantFonts').get(0).put('BaseFont', doc.newName('Sarabun'));
-    fontRef
-      .get('DescendantFonts')
-      .get(0)
-      .get('FontDescriptor')
-      .put('FontName', doc.newName('Sarabun'));
-  }
+  // Only the glyphs in use stay in the font program
+  doc.subsetFonts();
 
   if (toUnicode === 'missing') {
     fontRef.delete('ToUnicode');
@@ -278,6 +274,96 @@ function thaiDoc(fontBytes: Uint8Array, options: ThaiDocOptions = {}): Doc {
   } else if (toUnicode === 'pua') {
     const pairs = glyphPairs(font, THAI_LINES, (ch) => PUA_FOR[ch] ?? ch);
     fontRef.put('ToUnicode', doc.addStream(toUnicodeCMap(pairs), doc.newDictionary()));
+  }
+  font.destroy();
+  return doc;
+}
+
+/** TIS-620: the one-byte Thai encoding of documents made before Unicode fonts */
+const tis620 = (cp: number) => (cp >= 0x0e01 && cp <= 0x0e5b ? cp - 0x0e00 + 0xa0 : cp);
+
+/**
+ * The Thai pages with a font that is named but not in the file, the way such files
+ * are in practice: a simple TrueType font, one byte per character (TIS-620), an
+ * /Encoding that names the glyph of every Thai code (`/uni0E01` ...), widths, a font
+ * descriptor without a font program, and a ToUnicode map. A viewer has what it needs
+ * to draw the text with a Thai font of its own.
+ */
+function notEmbeddedDoc(fontBytes: Uint8Array): Doc {
+  const doc = new mupdf.PDFDocument();
+  const font = new mupdf.Font('Sarabun', fontBytes);
+  const first = 32;
+  const last = 0xfb;
+  // Code -> Unicode: ASCII as it is, 0xA1 to 0xFB the Thai block
+  const unicodeOf = (code: number) =>
+    code >= 0xa1 ? code - 0xa0 + 0x0e00 : code < 0x7f ? code : 0;
+  const hasGlyph = (code: number) =>
+    unicodeOf(code) !== 0 && font.encodeCharacter(unicodeOf(code)) !== 0;
+
+  const widths = doc.newArray();
+  const differences = doc.newArray();
+  const pairs: Array<[number, string]> = [];
+  let run = -1;
+  for (let code = first; code <= last; code++) {
+    const ok = hasGlyph(code);
+    widths.push(
+      doc.newInteger(
+        ok ? Math.round(font.advanceGlyph(font.encodeCharacter(unicodeOf(code))) * 1000) : 0
+      )
+    );
+    if (ok) pairs.push([code, String.fromCodePoint(unicodeOf(code))]);
+    if (ok && code >= 0xa1) {
+      if (run !== code - 1) differences.push(doc.newInteger(code));
+      differences.push(doc.newName(`uni${hex4(unicodeOf(code))}`));
+      run = code;
+    }
+  }
+  const encoding = doc.newDictionary();
+  encoding.put('Type', doc.newName('Encoding'));
+  encoding.put('BaseEncoding', doc.newName('WinAnsiEncoding'));
+  encoding.put('Differences', differences);
+
+  const bbox = doc.newArray();
+  for (const v of [-662, -535, 1236, 1265]) bbox.push(doc.newInteger(v));
+  const descriptor = doc.newDictionary();
+  descriptor.put('Type', doc.newName('FontDescriptor'));
+  descriptor.put('FontName', doc.newName('Sarabun'));
+  // Nonsymbolic: the codes mean the characters the /Encoding names
+  descriptor.put('Flags', doc.newInteger(32));
+  descriptor.put('FontBBox', bbox);
+  descriptor.put('ItalicAngle', doc.newInteger(0));
+  descriptor.put('Ascent', doc.newInteger(1068));
+  descriptor.put('Descent', doc.newInteger(-232));
+  descriptor.put('CapHeight', doc.newInteger(700));
+  descriptor.put('StemV', doc.newInteger(80));
+
+  const fontDict = doc.newDictionary();
+  fontDict.put('Type', doc.newName('Font'));
+  fontDict.put('Subtype', doc.newName('TrueType'));
+  fontDict.put('BaseFont', doc.newName('Sarabun'));
+  fontDict.put('FirstChar', doc.newInteger(first));
+  fontDict.put('LastChar', doc.newInteger(last));
+  fontDict.put('Widths', widths);
+  fontDict.put('Encoding', doc.addObject(encoding));
+  fontDict.put('FontDescriptor', doc.addObject(descriptor));
+  fontDict.put('ToUnicode', doc.addStream(toUnicodeCMap(pairs, 1), doc.newDictionary()));
+  const fontRef = doc.addObject(fontDict);
+
+  const resources = doc.newDictionary();
+  const fonts = doc.newDictionary();
+  fonts.put('F1', fontRef);
+  resources.put('Font', fonts);
+  const size = 20;
+  for (const [w, h] of [A4, A4_LANDSCAPE]) {
+    const parts = ['BT', `/F1 ${size} Tf`, `${size * 1.6} TL`, `56 ${h - 96} Td`];
+    for (const line of THAI_LINES) {
+      let hex = '';
+      for (const ch of line)
+        hex += tis620(ch.codePointAt(0)!).toString(16).toUpperCase().padStart(2, '0');
+      parts.push(`<${hex}> Tj`, 'T*');
+    }
+    parts.push('ET');
+    doc.insertPage(-1, doc.addPage([0, 0, w, h], 0, resources, parts.join('\n')));
   }
   font.destroy();
   return doc;
@@ -532,7 +618,7 @@ export function buildCorpus(fontBytes: Uint8Array): CorpusFile[] {
     {
       file: 'thai-not-embedded.pdf',
       description:
-        'The same text with the font named but not embedded: the viewer must choose a font of its own.',
+        'The same text with the font named but not embedded (simple TrueType font, TIS-620 codes): the viewer must choose a font of its own.',
       source: SOURCE,
       license: LICENSE_NO_FONT,
       pages: 2,
@@ -540,9 +626,9 @@ export function buildCorpus(fontBytes: Uint8Array): CorpusFile[] {
       fonts: sarabun(false, 'correct'),
       text: twoPagesOfText,
       notes:
-        'The glyph ids in the page are those of Sarabun; with another font the picture may show other glyphs. The ToUnicode map is correct.',
+        'A simple TrueType font, one byte per character in TIS-620 order, /Encoding with /Differences that name each Thai glyph (uni0E01 ...), widths of Sarabun, a font descriptor without a font program, and a correct ToUnicode map. What is drawn depends on the font the viewer puts in its place; a viewer without a Thai font draws nothing or boxes.',
     },
-    save(thaiDoc(fontBytes, { embed: false }))
+    save(notEmbeddedDoc(fontBytes))
   );
 
   add(
@@ -604,7 +690,7 @@ export function buildCorpus(fontBytes: Uint8Array): CorpusFile[] {
       description:
         'A page that is only a picture (150 dpi, grey) of the Thai text page, as a scanner gives: no text in the file.',
       source: SOURCE,
-      license: LICENSE_NO_FONT,
+      license: LICENSE_PICTURE,
       pages: 1,
       pageSizes: sizeText([[...A4, 0]]),
       fonts: [],
@@ -628,6 +714,7 @@ export function buildCorpus(fontBytes: Uint8Array): CorpusFile[] {
       fonts: [
         ...sarabun(true, 'correct'),
         { name: 'Helvetica', embedded: false, subset: false, toUnicode: 'missing' },
+        { name: 'ZapfDingbats', embedded: false, subset: false, toUnicode: 'missing' },
       ],
       text: [[...THAI_LINES]],
       notes:
