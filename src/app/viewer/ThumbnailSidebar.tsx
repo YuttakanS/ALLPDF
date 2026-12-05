@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PdfDocument } from '../../engine';
 import type { PageEntry, PageListModel } from '../../engine/page-model';
 import { useI18n } from '../i18n';
+import { countRender } from '../state/render-counters';
 
 export const THUMBNAIL_ITEM_HEIGHT = 170;
 export const THUMBNAIL_WIDTH = 120;
@@ -201,6 +202,7 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
   onRemoveDoc,
   isOpen = true,
 }) => {
+  if (__ALLPDF_METRICS__) countRender('sidebar');
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);

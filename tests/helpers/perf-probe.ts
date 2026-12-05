@@ -12,7 +12,10 @@ export interface LongTaskEntry {
 }
 
 type ProbeWindow = Window & {
-  __ALLPDF_DEBUG__?: { metrics: (reset?: boolean) => Promise<ClientMetricsSnapshot> };
+  __ALLPDF_DEBUG__?: {
+    metrics: (reset?: boolean) => Promise<ClientMetricsSnapshot>;
+    renders?: (reset?: boolean) => Record<string, number>;
+  };
   __h0LongTasks?: LongTaskEntry[];
   __h0FileChangeAt?: number;
 };
@@ -47,6 +50,15 @@ export async function getMetrics(page: Page, reset = false): Promise<ClientMetri
     const hook = (window as ProbeWindow).__ALLPDF_DEBUG__;
     if (!hook) throw new Error('window.__ALLPDF_DEBUG__ missing: not a metrics build');
     return hook.metrics(r);
+  }, reset);
+}
+
+/** Component render counts (H1a counters in the metrics build). */
+export async function getRenderCounts(page: Page, reset = false): Promise<Record<string, number>> {
+  return page.evaluate((r) => {
+    const hook = (window as ProbeWindow).__ALLPDF_DEBUG__?.renders;
+    if (!hook) throw new Error('window.__ALLPDF_DEBUG__.renders missing: not a metrics build');
+    return hook(r);
   }, reset);
 }
 

@@ -11,6 +11,7 @@ import { executeSplit, downloadFile, type SplitGroup } from '../../engine/split'
 import { saveOrDownloadPdf } from '../../engine/export';
 import type { ExportWarning, PageExportSpec, PageSize } from '../../shared/protocol';
 import { useI18n } from '../i18n';
+import { countRender } from '../state/render-counters';
 import {
   DEFAULT_ZOOM,
   FIT_PAGE_MARGIN,
@@ -40,6 +41,8 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
   initialZoom = DEFAULT_ZOOM,
   initialPageModel,
 }) => {
+  // Before H1a the toolbar is part of PdfViewer, so a PdfViewer render is a toolbar render
+  if (__ALLPDF_METRICS__) countRender('toolbar');
   const { t, locale, toggleLocale } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);

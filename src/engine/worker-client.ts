@@ -203,9 +203,11 @@ export function getDefaultWorkerClient(): WorkerClient {
     defaultClientInstance = new WorkerClient();
     if (__ALLPDF_METRICS__ && typeof window !== 'undefined') {
       const client = defaultClientInstance;
-      (window as unknown as { __ALLPDF_DEBUG__?: AllpdfDebugHook }).__ALLPDF_DEBUG__ = {
+      // Merge: other dev/test hooks (render counters) live on the same object
+      const w = window as unknown as { __ALLPDF_DEBUG__?: Partial<AllpdfDebugHook> };
+      w.__ALLPDF_DEBUG__ = Object.assign(w.__ALLPDF_DEBUG__ ?? {}, {
         metrics: (reset?: boolean) => metricsSnapshotFor(client, reset === true),
-      };
+      });
     }
   }
   return defaultClientInstance;
