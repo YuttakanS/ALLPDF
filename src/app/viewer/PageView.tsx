@@ -13,11 +13,13 @@ export interface PageViewProps {
   pageSize: PageSize;
   scale: number;
   dpr: number;
-  generation: number;
   scheduler: TileScheduler;
   /** Viewport window (CSS px of the page list, margin included) that gets tiles */
   viewportTop: number;
   viewportBottom: number;
+  /** On-screen part of the page list (CSS px); its tiles are rendered first (H2b) */
+  visibleTop: number;
+  visibleBottom: number;
   pageTop: number;
 }
 
@@ -53,14 +55,20 @@ export const PageView: React.FC<PageViewProps> = ({
   pageSize,
   scale,
   dpr,
-  generation,
   scheduler,
   viewportTop,
   viewportBottom,
+  visibleTop,
+  visibleBottom,
   pageTop,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const tilesRef = useRef<CanvasTiles | null>(null);
+  // Read when a tile is sent (it may wait in the scheduler while the view scrolls)
+  const visibleRef = useRef({ top: visibleTop, bottom: visibleBottom, pageTop });
+  visibleRef.current.top = visibleTop;
+  visibleRef.current.bottom = visibleBottom;
+  visibleRef.current.pageTop = pageTop;
 
   const rotation = pageEntry.rotationDelta;
   const pageIndex = pageEntry.sourcePageIndex;
@@ -135,7 +143,7 @@ export const PageView: React.FC<PageViewProps> = ({
         const ticket: TileTicket = scheduler.request(
           {
             key,
-            render: () =>
+            render: ({ generation, priority }) =>
               doc.renderTile({
                 pageIndex,
                 // Tile pixel origin in document points
@@ -145,7 +153,13 @@ export const PageView: React.FC<PageViewProps> = ({
                 tileH,
                 scale: effectiveScale,
                 generation,
+                priority,
               }),
+            isVisible: () => {
+              const v = visibleRef.current;
+              const top = v.pageTop + destY / dpr;
+              return top < v.bottom && top + tileH / dpr > v.top;
+            },
           },
           {
             onTile: (bitmap) => {
@@ -180,7 +194,6 @@ export const PageView: React.FC<PageViewProps> = ({
     canvasH,
     scale,
     dpr,
-    generation,
     scheduler,
     viewportTop,
     viewportBottom,

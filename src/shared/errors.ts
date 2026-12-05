@@ -55,14 +55,37 @@ export class UnsupportedError extends PdfEngineError {
   }
 }
 
+/**
+ * Phase 1H / H2b: the worker answered a request without doing it, because a newer
+ * render generation of its document arrived or the document was closed. Not a failure
+ * and never shown to the user (its code stays InternalError, so the UI needs no text
+ * for it): the tile scheduler sends the tile again if it is still wanted.
+ */
+export class StaleRequestError extends PdfEngineError {
+  readonly stale = true;
+
+  constructor(message = 'Request dropped: a newer render generation or a document close made it stale.') {
+    super('InternalError', message);
+  }
+}
+
+export function isStaleRequestError(err: unknown): boolean {
+  return err instanceof StaleRequestError;
+}
+
 export interface SerializedPdfError {
   code: ErrorCode;
   message: string;
   actualBytes?: number;
   maxBytes?: number;
+  /** H2b: a StaleRequestError */
+  stale?: boolean;
 }
 
 export function serializeError(err: unknown): SerializedPdfError {
+  if (err instanceof StaleRequestError) {
+    return { code: err.code, message: err.message, stale: true };
+  }
   if (err instanceof PdfEngineError) {
     return {
       code: err.code,
@@ -85,6 +108,7 @@ export function serializeError(err: unknown): SerializedPdfError {
 }
 
 export function deserializeError(err: SerializedPdfError): PdfEngineError {
+  if (err.stale) return new StaleRequestError(err.message);
   switch (err.code) {
     case 'EncryptedNeedsPassword':
       return new EncryptedNeedsPasswordError(err.message);

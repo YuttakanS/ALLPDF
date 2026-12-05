@@ -17,7 +17,6 @@ export const ViewerViewport = memo(function ViewerViewport() {
   const session = useSessionSelector((s) => s.session);
   const docs = useSessionSelector((s) => s.docs);
   const zoom = useSessionSelector((s) => s.zoom);
-  const generation = useSessionSelector((s) => s.generation);
   const scrollTop = useSessionSelector((s) => s.scrollTop);
   const viewportHeight = useSessionSelector((s) => s.viewportHeight);
   const pageLayouts = useSessionSelector(selectPageLayouts);
@@ -140,10 +139,11 @@ export const ViewerViewport = memo(function ViewerViewport() {
               scale={zoom}
               dpr={dpr}
               sessionId={session.id}
-              generation={generation}
               scheduler={session.tileScheduler}
               viewportTop={bufferTop}
               viewportBottom={bufferBottom}
+              visibleTop={scrollTop}
+              visibleBottom={scrollTop + viewportHeight}
               pageTop={layout.top}
             />
           </div>

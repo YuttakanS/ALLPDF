@@ -1,4 +1,5 @@
-import type { PageRenderTileResult } from '../../shared/protocol';
+import { isStaleRequestError } from '../../shared/errors';
+import type { PageRenderTileResult, TilePriority } from '../../shared/protocol';
 import type { TileCache } from './tile-cache';
 
 /**
@@ -25,15 +26,29 @@ import type { TileCache } from './tile-cache';
  * request at the worker (at most `maxInFlight`) and one shared retry timer; queued
  * tiles have none.
  *
+ * H2b: tiles on screen are sent before tiles in the viewport margin, and the worker
+ * gets that priority too. Each request carries the current render generation (set by
+ * the session store on zoom and page edits); the worker answers a queued request of an
+ * older generation as stale without rendering it. A stale answer is not a failure: the
+ * tile is sent again with the current generation if somebody still wants it.
+ *
  * The tile key must describe everything that changes the tile image (session,
  * document, page, rotation, zoom, device pixel ratio, tile position); see `tileKey`.
  */
+
+/** What the scheduler adds to a tile request when it sends it */
+export interface TileSendContext {
+  generation: number;
+  priority: TilePriority;
+}
 
 export interface TileRequest {
   /** Cache key, from `tileKey` */
   key: string;
   /** Renders the tile (the worker). Called at most once per key at a time. */
-  render: () => Promise<PageRenderTileResult>;
+  render: (context: TileSendContext) => Promise<PageRenderTileResult>;
+  /** Whether the tile is on screen now (else in the viewport margin); asked when sending */
+  isVisible?: () => boolean;
 }
 
 export interface TileListener {
@@ -76,6 +91,8 @@ export interface TileSchedulerStats {
   retried: number;
   timedOut: number;
   lateAnswers: number;
+  staleResent: number;
+  staleDropped: number;
 }
 
 interface Job {
@@ -90,6 +107,8 @@ interface Job {
   retryAt: number;
   /** Timeout of the request at the worker */
   timer: ReturnType<typeof setTimeout> | null;
+  /** Stale answers so far (a newer generation came while it was queued at the worker) */
+  staleAnswers: number;
 }
 
 export const DEFAULT_MAX_IN_FLIGHT = 4;
@@ -100,6 +119,8 @@ export const DEFAULT_RETRY_DELAY_MS = 250;
  * other requests), so a slow answer is not mistaken for a lost one and rendered twice.
  */
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+/** Stale answers after which a tile counts as failed (a guard: each needs a new generation) */
+const MAX_STALE_RESENDS = 3;
 
 function emptyStats(): TileSchedulerStats {
   return {
@@ -116,6 +137,8 @@ function emptyStats(): TileSchedulerStats {
     retried: 0,
     timedOut: 0,
     lateAnswers: 0,
+    staleResent: 0,
+    staleDropped: 0,
   };
 }
 
@@ -147,6 +170,7 @@ export class TileScheduler {
   private readonly onTileRendered: (() => void) | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimerAt = Infinity;
+  private generation = 1;
   /** H2a.1: counters exist in the metrics build and tests only */
   readonly stats: TileSchedulerStats | null = __ALLPDF_METRICS__ ? emptyStats() : null;
 
@@ -171,6 +195,11 @@ export class TileScheduler {
     return this.inFlight;
   }
 
+  /** H2b: render generation sent with every request from now on (session store). */
+  setGeneration(generation: number): void {
+    this.generation = generation;
+  }
+
   /** The cached tile, if any (does not request it). */
   cached(key: string): ImageBitmap | undefined {
     const bitmap = this.cache.get(key);
@@ -189,7 +218,16 @@ export class TileScheduler {
     if (job) {
       if (__ALLPDF_METRICS__) this.count('joined');
     } else {
-      job = { request, listeners: new Set(), sent: false, attempt: 0, failures: 0, retryAt: 0, timer: null };
+      job = {
+        request,
+        listeners: new Set(),
+        sent: false,
+        attempt: 0,
+        failures: 0,
+        retryAt: 0,
+        timer: null,
+        staleAnswers: 0,
+      };
       this.jobs.set(request.key, job);
     }
     job.listeners.add(listener);
@@ -233,14 +271,27 @@ export class TileScheduler {
     if (this.disposed) return;
     const now = Date.now();
     let nextRetryAt = Infinity;
+    let edgeWaiting = false;
+    // H2b: first the tiles on screen, then (second pass) the ones in the margin
     for (const job of this.jobs.values()) {
       if (job.sent) continue;
       if (job.retryAt > now) {
         nextRetryAt = Math.min(nextRetryAt, job.retryAt);
         continue;
       }
-      // Full: keep looking only for retry times (a finishing request pumps again)
-      if (this.inFlight < this.maxInFlight) this.send(job);
+      if (this.inFlight >= this.maxInFlight) continue; // keep looking for retry times only
+      if (job.request.isVisible && !job.request.isVisible()) {
+        edgeWaiting = true;
+        continue;
+      }
+      this.send(job, 'visible');
+    }
+    if (edgeWaiting) {
+      for (const job of this.jobs.values()) {
+        if (this.inFlight >= this.maxInFlight) break; // a finishing request pumps again
+        if (job.sent || job.retryAt > now) continue;
+        this.send(job, 'edge');
+      }
     }
     if (nextRetryAt < Infinity) this.wakeAt(nextRetryAt, now);
   }
@@ -257,7 +308,7 @@ export class TileScheduler {
     }, at - now);
   }
 
-  private send(job: Job): void {
+  private send(job: Job, priority: TilePriority): void {
     job.sent = true;
     const attempt = ++job.attempt;
     this.inFlight++;
@@ -271,7 +322,7 @@ export class TileScheduler {
       );
     } else {
       try {
-        promise = job.request.render();
+        promise = job.request.render({ generation: this.generation, priority });
       } catch (err) {
         promise = Promise.reject(err);
       }
@@ -323,6 +374,11 @@ export class TileScheduler {
       return;
     }
 
+    if (!bitmap && isStaleRequestError(err)) {
+      this.stale(job, err);
+      return;
+    }
+
     if (!bitmap) {
       this.fail(job, err ?? new Error('tile without bitmap'));
       return;
@@ -338,6 +394,24 @@ export class TileScheduler {
     }
     // A tile larger than the whole cache is not kept: close it once it is drawn
     if (!stored) bitmap.close();
+    this.pump();
+  }
+
+  /** The worker dropped the request (newer generation): send it again now if still wanted. */
+  private stale(job: Job, err: unknown): void {
+    job.staleAnswers++;
+    if (job.listeners.size === 0) {
+      this.jobs.delete(job.request.key);
+      if (__ALLPDF_METRICS__) this.count('staleDropped');
+      this.pump();
+      return;
+    }
+    if (job.staleAnswers > MAX_STALE_RESENDS) {
+      this.fail(job, err);
+      return;
+    }
+    if (__ALLPDF_METRICS__) this.count('staleResent');
+    job.retryAt = 0;
     this.pump();
   }
 

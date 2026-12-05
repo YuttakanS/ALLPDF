@@ -9,15 +9,6 @@ export interface PageSize {
   rotate: number;
 }
 
-export type WorkerAction =
-  | 'DOC_OPEN'
-  | 'DOC_PAGE_SIZE'
-  | 'DOC_CLOSE'
-  | 'PAGE_RENDER_TILE'
-  | 'PAGE_RENDER_THUMBNAIL'
-  | 'DOC_EXPORT_PAGES'
-  /** Dev/test only: handled when `__ALLPDF_METRICS__` is true, stripped from production builds. */
-  | 'DEBUG_METRICS';
 
 export interface DocOpenPayload {
   docId: string;
@@ -42,6 +33,17 @@ export interface DocPageSizeResult {
   size: PageSize;
 }
 
+/** Phase 1H / H2b: every page size of a document in one request */
+export interface DocPageSizesPayload {
+  docId: string;
+}
+
+export interface DocPageSizesResult {
+  docId: string;
+  /** One entry per page, in page order */
+  sizes: PageSize[];
+}
+
 export interface DocClosePayload {
   docId: string;
 }
@@ -51,6 +53,9 @@ export interface DocCloseResult {
   closed: boolean;
 }
 
+/** Phase 1H / H2b: tiles on screen are rendered before tiles in the viewport margin */
+export type TilePriority = 'visible' | 'edge';
+
 export interface PageRenderTilePayload {
   docId: string;
   pageIndex: number;
@@ -59,7 +64,9 @@ export interface PageRenderTilePayload {
   tileW: number; // in pixels
   tileH: number; // in pixels
   scale: number; // zoom * dpr
+  /** Render generation; the worker drops a queued tile once a newer one of the document arrives */
   generation: number;
+  priority: TilePriority;
 }
 
 export interface PageRenderTileResult {
@@ -139,6 +146,10 @@ export interface WorkerMetricsSnapshot {
   workerInFlightPeak: number;
   /** Render timing marks not yet consumed (should return to 0 when idle, also after errors). */
   openTimingMarks: number;
+  /** H2b: requests received per action since the last reset (DEBUG_METRICS not counted). */
+  requestsByAction: Partial<Record<WorkerAction, number>>;
+  /** H2b: requests answered without work because a newer generation or a close made them stale. */
+  staleDropped: number;
 }
 
 export interface ClientMetricsSnapshot extends WorkerMetricsSnapshot {
@@ -147,11 +158,36 @@ export interface ClientMetricsSnapshot extends WorkerMetricsSnapshot {
   clientPendingPeak: number;
 }
 
+/**
+ * Phase 1H / H2b: payload and result type of every worker action. `WorkerClient.send`
+ * and the worker's request handling are typed through this map.
+ */
+export interface WorkerActionMap {
+  DOC_OPEN: { payload: DocOpenPayload; result: DocOpenResult };
+  DOC_PAGE_SIZE: { payload: DocPageSizePayload; result: DocPageSizeResult };
+  DOC_PAGE_SIZES: { payload: DocPageSizesPayload; result: DocPageSizesResult };
+  DOC_CLOSE: { payload: DocClosePayload; result: DocCloseResult };
+  PAGE_RENDER_TILE: { payload: PageRenderTilePayload; result: PageRenderTileResult };
+  PAGE_RENDER_THUMBNAIL: { payload: PageRenderThumbnailPayload; result: PageRenderThumbnailResult };
+  DOC_EXPORT_PAGES: { payload: DocExportPagesPayload; result: DocExportPagesResult };
+  /** Dev/test only: handled when `__ALLPDF_METRICS__` is true, stripped from production builds. */
+  DEBUG_METRICS: { payload: DebugMetricsPayload; result: WorkerMetricsSnapshot };
+}
+
+export type WorkerAction = keyof WorkerActionMap;
+export type WorkerPayload<A extends WorkerAction> = WorkerActionMap[A]['payload'];
+export type WorkerResult<A extends WorkerAction> = WorkerActionMap[A]['result'];
+
 export interface WorkerRequestEnvelope<T = unknown> {
   id: string;
   action: WorkerAction;
   payload: T;
 }
+
+/** A request whose payload type follows its action (narrow with `request.action`). */
+export type TypedWorkerRequest = {
+  [A in WorkerAction]: { id: string; action: A; payload: WorkerPayload<A> };
+}[WorkerAction];
 
 export interface WorkerResponseEnvelope<T = unknown> {
   id: string;

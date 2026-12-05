@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TileCache } from '../../src/app/viewer/tile-cache';
+import { StaleRequestError } from '../../src/shared/errors';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   TileScheduler,
   tileKey,
   type TileListener,
+  type TileSendContext,
 } from '../../src/app/viewer/tile-scheduler';
 import type { PageRenderTileResult } from '../../src/shared/protocol';
 
@@ -18,13 +20,15 @@ function bitmap(size = 256): ImageBitmap {
 function fakeWorker() {
   const calls: Array<{
     key: string;
+    context: TileSendContext;
     resolve: (b: ImageBitmap) => void;
     reject: (e: unknown) => void;
   }> = [];
-  const render = (key: string) => () =>
+  const render = (key: string) => (context: TileSendContext) =>
     new Promise<PageRenderTileResult>((resolve, reject) => {
       calls.push({
         key,
+        context,
         resolve: (b) =>
           resolve({ docId: 'd', pageIndex: 0, tileX: 0, tileY: 0, tileW: 256, tileH: 256, scale: 1, generation: 1, bitmap: b }),
         reject,
@@ -330,5 +334,85 @@ describe('H2a.1: TileScheduler retry and timeout', () => {
 
     s.dispose();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('H2b: TileScheduler priority and generations', () => {
+  it('sends tiles on screen before tiles in the viewport margin, and says which is which', async () => {
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache(), { maxInFlight: 1 });
+    s.request({ key: 'busy', render: worker.render('busy') }, listener());
+    s.request({ key: 'edge1', render: worker.render('edge1'), isVisible: () => false }, listener());
+    s.request({ key: 'edge2', render: worker.render('edge2'), isVisible: () => false }, listener());
+    s.request({ key: 'vis', render: worker.render('vis'), isVisible: () => true }, listener());
+    for (let i = 0; i < 3; i++) {
+      worker.calls[i]!.resolve(bitmap());
+      await flush();
+    }
+    expect(worker.keys()).toEqual(['busy', 'vis', 'edge1', 'edge2']);
+    expect(worker.calls.map((c) => c.context.priority)).toEqual(['visible', 'visible', 'edge', 'edge']);
+  });
+
+  it('a tile that scrolls on screen while queued is sent as on-screen', () => {
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache(), { maxInFlight: 1 });
+    let onScreen = false;
+    s.request({ key: 'busy', render: worker.render('busy') }, listener());
+    s.request({ key: 'k', render: worker.render('k'), isVisible: () => onScreen }, listener());
+    onScreen = true;
+    worker.calls[0]!.resolve(bitmap());
+    return flush().then(() => expect(worker.calls[1]!.context.priority).toBe('visible'));
+  });
+
+  it('each request carries the generation current when it is sent', async () => {
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache(), { maxInFlight: 1 });
+    s.setGeneration(4);
+    s.request({ key: 'a', render: worker.render('a') }, listener());
+    s.request({ key: 'b', render: worker.render('b') }, listener());
+    s.setGeneration(5); // zoom while 'b' waits here
+    worker.calls[0]!.resolve(bitmap());
+    await flush();
+    expect(worker.calls.map((c) => c.context.generation)).toEqual([4, 5]);
+  });
+
+  it('a stale answer is sent again with the current generation while wanted (no retry used, slot freed)', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = fakeWorker();
+      const s = new TileScheduler(new TileCache(), { maxRetries: 0 });
+      const l = listener();
+      s.setGeneration(1);
+      s.request({ key: 'k', render: worker.render('k') }, l);
+      s.setGeneration(2); // e.g. a page was deleted: the tile is still on screen
+      worker.calls[0]!.reject(new StaleRequestError());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(worker.keys()).toEqual(['k', 'k']);
+      expect(worker.calls[1]!.context.generation).toBe(2);
+      expect(s.sentAndUnfinished).toBe(1);
+      const bm = bitmap();
+      worker.calls[1]!.resolve(bm);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(l.tiles).toEqual([bm]);
+      expect(l.errors).toEqual([]);
+      expect(s.stats?.staleResent).toBe(1);
+      expect(s.sentAndUnfinished).toBe(0);
+      expect(s.pending).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a stale answer for a tile nobody wants any more is forgotten', async () => {
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache());
+    const ticket = s.request({ key: 'k', render: worker.render('k') }, listener());
+    ticket.cancel(); // zoomed: the old-zoom tile left the screen
+    worker.calls[0]!.reject(new StaleRequestError());
+    await flush();
+    expect(worker.keys()).toEqual(['k']);
+    expect(s.pending).toBe(0);
+    expect(s.sentAndUnfinished).toBe(0);
+    expect(s.stats?.staleDropped).toBe(1);
   });
 });

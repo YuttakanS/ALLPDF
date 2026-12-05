@@ -21,9 +21,12 @@ import type {
   PageRenderThumbnailResult,
   PageRenderTilePayload,
   PageRenderTileResult,
+  WorkerAction,
   WorkerRequestEnvelope,
   WorkerResponseEnvelope,
 } from '../shared/protocol';
+import { PRIORITY, RequestQueue, type QueueEntry } from './request-queue';
+import { StaleRequestError } from '../shared/errors';
 
 let mupdfInstance: typeof MuPdfType | null = null;
 
@@ -56,6 +59,8 @@ interface WorkerMetricsState {
   thumbnailRenderMsTotal: number;
   workerInFlight: number;
   workerInFlightPeak: number;
+  requestsByAction: Partial<Record<WorkerAction, number>>;
+  staleDropped: number;
 }
 
 function createWorkerMetricsState(): WorkerMetricsState {
@@ -69,6 +74,8 @@ function createWorkerMetricsState(): WorkerMetricsState {
     thumbnailRenderMsTotal: 0,
     workerInFlight: 0,
     workerInFlightPeak: 0,
+    requestsByAction: {},
+    staleDropped: 0,
   };
 }
 
@@ -109,10 +116,12 @@ function metricsSnapshot(reset: boolean): WorkerMetricsSnapshot {
     docOpens: m.docOpens,
     thumbnailRenders: m.thumbnailRenders,
     thumbnailRenderMsTotal: Math.round(m.thumbnailRenderMsTotal * 10) / 10,
-    // The DEBUG_METRICS request itself is in flight while the snapshot is taken.
-    workerInFlight: Math.max(0, m.workerInFlight - 1),
+    // H2b: DEBUG_METRICS is answered at once, outside the queue, and not counted here
+    workerInFlight: m.workerInFlight,
     workerInFlightPeak: m.workerInFlightPeak,
     openTimingMarks: metricsStarts?.size ?? 0,
+    requestsByAction: { ...m.requestsByAction },
+    staleDropped: m.staleDropped,
   };
   if (reset && metrics) {
     const inFlight = metrics.workerInFlight;
@@ -476,23 +485,129 @@ export async function processWorkerRequest(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Phase 1H / H2b: request queue (ADR-002, part 2). Requests wait in a priority queue
+// and the worker takes the most important one each time it is free (see
+// request-queue.ts). Between two requests it yields to the event loop, so messages
+// that arrived meanwhile (a tile now on screen, a newer generation) are queued before
+// the next pick. Every request gets exactly one answer, also when it is dropped.
+// ---------------------------------------------------------------------------
+
+export type ReplyPoster = (reply: WorkerResponseEnvelope, transfers?: Transferable[]) => void;
+
+export interface WorkerDispatcher {
+  receive(request: WorkerRequestEnvelope): void;
+  /** Requests queued or being handled */
+  readonly pending: number;
+}
+
+function queueEntry(request: WorkerRequestEnvelope): QueueEntry<WorkerRequestEnvelope> {
+  switch (request.action) {
+    case 'PAGE_RENDER_TILE': {
+      const p = request.payload as PageRenderTilePayload;
+      return {
+        value: request,
+        priority: p.priority === 'visible' ? PRIORITY.visibleTile : PRIORITY.edgeTile,
+        docId: p.docId,
+        generation: p.generation,
+      };
+    }
+    case 'PAGE_RENDER_THUMBNAIL':
+      return { value: request, priority: PRIORITY.thumbnail, docId: (request.payload as PageRenderThumbnailPayload).docId };
+    case 'DOC_PAGE_SIZE':
+      return { value: request, priority: PRIORITY.pageSizes, docId: (request.payload as DocPageSizePayload).docId };
+    default:
+      return { value: request, priority: PRIORITY.document };
+  }
+}
+
+function staleReply(request: WorkerRequestEnvelope): WorkerResponseEnvelope {
+  return { id: request.id, action: request.action, success: false, error: serializeError(new StaleRequestError()) };
+}
+
+/** Resolves after the event loop has run once (messages that arrived are dispatched). */
+function createYield(): () => Promise<void> {
+  if (typeof MessageChannel === 'undefined') return () => new Promise((r) => setTimeout(r, 0));
+  const channel = new MessageChannel();
+  const waiting: Array<() => void> = [];
+  channel.port1.onmessage = () => waiting.shift()?.();
+  // Node (unit tests): an open port must not keep the process alive
+  (channel.port1 as unknown as { unref?: () => void }).unref?.();
+  return () =>
+    new Promise<void>((resolve) => {
+      waiting.push(resolve);
+      channel.port2.postMessage(null);
+    });
+}
+
+export function createWorkerDispatcher(post: ReplyPoster): WorkerDispatcher {
+  let inQueueOrRunning = 0;
+  const answer: ReplyPoster = (reply, transfers) => {
+    inQueueOrRunning--;
+    if (__ALLPDF_METRICS__ && metrics) metrics.workerInFlight = Math.max(0, metrics.workerInFlight - 1);
+    post(reply, transfers);
+  };
+  const queue = new RequestQueue<WorkerRequestEnvelope>({
+    onDrop: (request) => {
+      if (__ALLPDF_METRICS__ && metrics) metrics.staleDropped++;
+      answer(staleReply(request));
+    },
+  });
+  const yieldToEvents = createYield();
+  let running = false;
+
+  async function drain(): Promise<void> {
+    running = true;
+    try {
+      for (;;) {
+        const request = queue.shift();
+        if (!request) break;
+        const { reply, transfers } = await processWorkerRequest(request);
+        answer(reply, transfers);
+        // Let messages that arrived meanwhile into the queue before the next pick
+        await yieldToEvents();
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  return {
+    get pending() {
+      return inQueueOrRunning;
+    },
+    receive(request: WorkerRequestEnvelope): void {
+      if (__ALLPDF_METRICS__ && request.action === 'DEBUG_METRICS') {
+        // Answered at once: probes must not wait behind the work they measure
+        void processWorkerRequest(request).then(({ reply }) => post(reply));
+        return;
+      }
+      inQueueOrRunning++;
+      if (__ALLPDF_METRICS__ && metrics) {
+        metrics.requestsByAction[request.action] = (metrics.requestsByAction[request.action] ?? 0) + 1;
+        metrics.workerInFlight++;
+        if (metrics.workerInFlight > metrics.workerInFlightPeak) metrics.workerInFlightPeak = metrics.workerInFlight;
+      }
+      if (request.action === 'DOC_CLOSE') {
+        // Queued work of a closing document is answered as stale, not done
+        queue.dropDocument((request.payload as DocClosePayload).docId);
+      }
+      queue.push(queueEntry(request));
+      if (!running) void drain();
+    },
+  };
+}
+
 // In standard Web Worker context, wire onmessage listener synchronously
 if (typeof self !== 'undefined' && 'addEventListener' in self) {
-  self.addEventListener('message', async (event: MessageEvent<WorkerRequestEnvelope>) => {
-    if (__ALLPDF_METRICS__ && metrics) {
-      metrics.workerInFlight++;
-      if (metrics.workerInFlight > metrics.workerInFlightPeak) {
-        metrics.workerInFlightPeak = metrics.workerInFlight;
-      }
-    }
-    const { reply, transfers } = await processWorkerRequest(event.data);
-    if (__ALLPDF_METRICS__ && metrics) {
-      metrics.workerInFlight = Math.max(0, metrics.workerInFlight - 1);
-    }
+  const dispatcher = createWorkerDispatcher((reply, transfers) => {
     if (transfers && transfers.length > 0) {
       self.postMessage(reply, transfers);
     } else {
       self.postMessage(reply);
     }
+  });
+  self.addEventListener('message', (event: MessageEvent<WorkerRequestEnvelope>) => {
+    dispatcher.receive(event.data);
   });
 }

@@ -247,7 +247,7 @@ export class SessionStore {
     if (this.state.session !== session) return;
     const patch: Partial<ViewerState> = {
       modelVersion: this.state.modelVersion + 1,
-      generation: this.state.generation + 1,
+      generation: this.nextGeneration(),
     };
     if (!this.state.currentPageId) {
       const first = session.pageModel.getActivePages()[0];
@@ -302,8 +302,19 @@ export class SessionStore {
   applyZoom(newZoom: number): void {
     this.setState({
       zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(newZoom * 100) / 100)),
-      generation: this.state.generation + 1,
+      generation: this.nextGeneration(),
     });
+  }
+
+  /**
+   * H2b: the next render generation. The tile scheduler learns it before the state
+   * changes, so every tile requested for the new state carries it; the worker then
+   * drops queued tiles of older generations.
+   */
+  private nextGeneration(): number {
+    const generation = this.state.generation + 1;
+    this.state.session?.tileScheduler.setGeneration(generation);
+    return generation;
   }
 
   incrementTileRenderCount(): void {
