@@ -38,6 +38,8 @@ import {
  */
 
 export const TILE_CACHE_BYTES = 128 * 1024 * 1024;
+/** H3: ceiling of the thumbnail bitmaps of a session (about 290 thumbnails of 99 x 140 px) */
+export const THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024;
 
 export interface DocumentMeta {
   /** File name, or null when the document has no file (demo); UI shows a generic label. */
@@ -53,8 +55,11 @@ export interface Session {
   readonly tileCache: TileCache;
   /** Phase 1H / H2a: the only way pages ask for tiles (one request per tile key) */
   readonly tileScheduler: TileScheduler;
-  /** Thumbnail bitmaps keyed by `${docId}_thumb_${pageIndex}`. */
-  readonly thumbnailCache: Map<string, ImageBitmap>;
+  /**
+   * Thumbnail bitmaps keyed by `${docId}_thumb_${pageIndex}`. H3: least recently used
+   * first out, at most THUMBNAIL_CACHE_BYTES; a bitmap that leaves is closed.
+   */
+  readonly thumbnailCache: TileCache;
 }
 
 export interface ViewerState {
@@ -132,6 +137,25 @@ export class SessionStore {
   /** Scroll position asked for by the last zoom, until the viewport applies it */
   private pendingScroll: { top: number; centerX: number } | null = null;
 
+  constructor() {
+    if (__ALLPDF_METRICS__ && typeof window !== 'undefined') {
+      // Dev/test only (metrics build): sizes of the session's caches
+      const w = window as unknown as { __ALLPDF_DEBUG__?: Record<string, unknown> };
+      w.__ALLPDF_DEBUG__ = Object.assign(w.__ALLPDF_DEBUG__ ?? {}, {
+        caches: () => {
+          const s = this.state.session;
+          return {
+            thumbnailCacheBytes: s?.thumbnailCache.bytesUsed ?? 0,
+            thumbnailCount: s?.thumbnailCache.size ?? 0,
+            thumbnailMaxBytes: THUMBNAIL_CACHE_BYTES,
+            tileBytes: s?.tileCache.bytesUsed ?? 0,
+            openDocs: this.state.docs.size,
+          };
+        },
+      });
+    }
+  }
+
   // ---- external store contract -------------------------------------------
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -184,7 +208,7 @@ export class SessionStore {
           if (this.state.session === session) this.incrementTileRenderCount();
         },
       }),
-      thumbnailCache: new Map(),
+      thumbnailCache: new TileCache(THUMBNAIL_CACHE_BYTES),
     };
 
     this.unsubscribeModel = pageModel.subscribe(() => this.onModelChange(session));
@@ -235,7 +259,6 @@ export class SessionStore {
     // Queued tiles are dropped; tiles still at the worker are closed when they arrive
     session.tileScheduler.dispose();
     session.tileCache.clear();
-    for (const bitmap of session.thumbnailCache.values()) bitmap.close();
     session.thumbnailCache.clear();
 
     const toClose = Array.from(docs.values());

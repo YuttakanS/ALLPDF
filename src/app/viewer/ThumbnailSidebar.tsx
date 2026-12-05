@@ -7,6 +7,7 @@ import { selectActivePageIds, selectActivePages, selectDocumentIds } from '../st
 import { useSessionSelector, useSessionStore } from '../state/session-store';
 import { useViewerCommands } from '../state/use-viewer-commands';
 import { Icon } from './icons';
+import type { TileCache } from './tile-cache';
 
 export const THUMBNAIL_ITEM_HEIGHT = 170;
 export const THUMBNAIL_WIDTH = 120;
@@ -25,7 +26,7 @@ export interface ThumbnailSidebarProps {
 }
 interface ThumbnailItemProps {
   doc: PdfDocument;
-  thumbnailCache: Map<string, ImageBitmap>;
+  thumbnailCache: TileCache;
   entry: PageEntry;
   displayIndex: number;
   isActive: boolean;
@@ -92,10 +93,12 @@ const ThumbnailItem: React.FC<ThumbnailItemProps> = ({
             }
 
             if (res.bitmap) {
-              thumbnailCache.set(cacheKey, res.bitmap);
+              const kept = thumbnailCache.set(cacheKey, res.bitmap);
               canvas.width = res.bitmap.width;
               canvas.height = res.bitmap.height;
               ctx.drawImage(res.bitmap, 0, 0);
+              // Larger than the whole cache: not stored, so it is ours to close
+              if (!kept) res.bitmap.close();
             }
           })
           .catch(() => {});

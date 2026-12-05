@@ -63,7 +63,7 @@ describe('H1a: SessionStore', () => {
     store.rotate(90);
     store.setFlag('showHelpDialog', true);
     store.showToast('hello');
-    sessionA!.thumbnailCache.set('x', { close: () => {} } as unknown as ImageBitmap);
+    sessionA!.thumbnailCache.set('x', { width: 99, height: 140, close: () => {} } as unknown as ImageBitmap);
     expect(selectActivePageCount(store.getState())).toBe(5);
     expect(selectCanUndo(store.getState())).toBe(true);
     expect(store.getState().zoom).toBe(2);

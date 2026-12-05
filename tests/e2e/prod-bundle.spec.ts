@@ -13,6 +13,7 @@ const METRICS_MARKERS = [
   'storedWithoutListener',
   'cancelledBeforeSend',
   'discardedAfterDispose',
+  'thumbnailCacheBytes',
 ];
 
 test('production bundle contains no metrics instrumentation', async ({ request }) => {
