@@ -94,3 +94,30 @@ export async function expectRendersOncePerTile(
   }
   return phases;
 }
+
+/** All canvases of page `index` put together at their place, as raw RGBA (base64). */
+export async function capturePageRgba(
+  page: Page,
+  index: number
+): Promise<{ width: number; height: number; rgba: Uint8Array }> {
+  const shot = await page.evaluate((i) => {
+    const pageEl = document.querySelector(`[data-testid="page-container"][data-page-index="${i}"]`) as HTMLElement;
+    const dpr = window.devicePixelRatio;
+    const r = pageEl.getBoundingClientRect();
+    const w = Math.round(r.width * dpr);
+    const h = Math.round(r.height * dpr);
+    const out = new OffscreenCanvas(w, h);
+    const ctx = out.getContext('2d') as OffscreenCanvasRenderingContext2D;
+    ctx.fillStyle = '#ffffff'; // a part without canvas counts as not drawn
+    ctx.fillRect(0, 0, w, h);
+    for (const cv of Array.from(pageEl.querySelectorAll('canvas'))) {
+      const b = cv.getBoundingClientRect();
+      ctx.drawImage(cv, Math.round((b.left - r.left) * dpr), Math.round((b.top - r.top) * dpr));
+    }
+    const data = ctx.getImageData(0, 0, w, h).data;
+    let bin = '';
+    for (let k = 0; k < data.length; k += 0x8000) bin += String.fromCharCode(...data.subarray(k, k + 0x8000));
+    return { width: w, height: h, base64: btoa(bin) };
+  }, index);
+  return { width: shot.width, height: shot.height, rgba: new Uint8Array(Buffer.from(shot.base64, 'base64')) };
+}

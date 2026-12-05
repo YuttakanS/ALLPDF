@@ -1,8 +1,8 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { createMixedSizePdf, createSyntheticPdf } from '../helpers/synthetic-pdf';
 import { getTileDebug, waitForWorkerIdle } from '../helpers/perf-probe';
 import { compareRgba, renderReferencePage } from '../helpers/reference-tiles';
-import { expectRendersOncePerTile, openViaInput } from '../helpers/tile-checks';
+import { capturePageRgba, expectRendersOncePerTile, openViaInput } from '../helpers/tile-checks';
 
 /**
  * Phase 1H / H2b.1: page sizes other than Letter (PLAN: test files are not Letter
@@ -54,29 +54,6 @@ const PICTURE_DOCS = [
   },
 ] as const;
 
-/** All canvases of page `index` put together at their place, as raw RGBA (base64). */
-async function capturePageRgba(page: Page, index: number) {
-  return page.evaluate((i) => {
-    const pageEl = document.querySelector(`[data-testid="page-container"][data-page-index="${i}"]`) as HTMLElement;
-    const dpr = window.devicePixelRatio;
-    const r = pageEl.getBoundingClientRect();
-    const w = Math.round(r.width * dpr);
-    const h = Math.round(r.height * dpr);
-    const out = new OffscreenCanvas(w, h);
-    const ctx = out.getContext('2d') as OffscreenCanvasRenderingContext2D;
-    ctx.fillStyle = '#ffffff'; // a part without canvas counts as not drawn
-    ctx.fillRect(0, 0, w, h);
-    for (const cv of Array.from(pageEl.querySelectorAll('canvas'))) {
-      const b = cv.getBoundingClientRect();
-      ctx.drawImage(cv, Math.round((b.left - r.left) * dpr), Math.round((b.top - r.top) * dpr));
-    }
-    const data = ctx.getImageData(0, 0, w, h).data;
-    let bin = '';
-    for (let k = 0; k < data.length; k += 0x8000) bin += String.fromCharCode(...data.subarray(k, k + 0x8000));
-    return { width: w, height: h, base64: btoa(bin) };
-  }, index);
-}
-
 for (const dpr of [1, 2]) {
   test.describe(`picture right after opening, DPR ${dpr}`, () => {
     // Tall enough that the first pages are wholly inside the viewport window at 100 %
@@ -106,7 +83,7 @@ for (const dpr of [1, 2]) {
             width: ref.width,
             height: ref.height,
           });
-          const diff = compareRgba(new Uint8Array(Buffer.from(shot.base64, 'base64')), ref.rgba, ref.width);
+          const diff = compareRgba(shot.rgba, ref.rgba, ref.width);
           results[i] = diff;
           expect({ page: i, ...diff }).toEqual({ page: i, differing: 0, maxDiff: 0, first: null });
         }

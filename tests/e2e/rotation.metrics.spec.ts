@@ -1,6 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 import { getTileDebug, waitForWorkerIdle, whiteSamplesInVisiblePart, zoomTo } from '../helpers/perf-probe';
+import { DIFF_BLOCK, diffStats, turnedMismatches, type DiffStats } from '../helpers/image-diff';
+import { compareRgba, renderReferencePage } from '../helpers/reference-tiles';
+import { capturePageRgba } from '../helpers/tile-checks';
 
 /**
  * Phase 1H / H2b: pages turned 90/180/270 degrees at 400 % (bug d, ADR-002 part 2).
@@ -12,23 +15,13 @@ import { getTileDebug, waitForWorkerIdle, whiteSamplesInVisiblePart, zoomTo } fr
  * are turned by exact quarter turns (pixel for pixel) and compared with the pixels of
  * the turned page. MuPDF rasterizes the turned
  * page itself, so anti-aliased edges of text and lines may differ slightly; the
- * thresholds are in MATCH below and in ADR-002 part 2.
+ * limits are TURNED_MATCH in tests/helpers/image-diff.ts and in ADR-002 part 2.
+ *
+ * H2b.1 (Reviewer S3): those limits do not catch one tile in the wrong place
+ * (tests/unit/image-diff.test.ts). So the page at 0, 90, 180 and 270 degrees is also
+ * compared with the page put together from MuPDF tiles in Node, turned the same way
+ * (tests/helpers/reference-tiles.ts): it must be equal pixel for pixel.
  */
-
-/**
- * Measured on the three documents below (Chromium, Windows): mean difference 0.02-0.22,
- * share of pixels off by more than 64 at most 0.00052 (about 4,200 of 8 million pixels,
- * single edge pixels of glyphs and lines), no white pixel. The limits leave about 4x
- * room for other machines; a page drawn in the wrong place or wrong way round gives a
- * mean difference of tens and a share of several percent.
- */
-const MATCH = {
-  /** Mean of the largest channel difference over all pixels (0..255) */
-  meanDiffMax: 1,
-  /** Share of pixels whose largest channel difference is above `bigDiff` */
-  bigDiff: 64,
-  bigShareMax: 0.002,
-};
 
 const DOCS = [
   { name: 'portrait', make: () => createSyntheticPdf({ pageCount: 1, content: true, label: 'ROT-P', seed: 11 }) },
@@ -91,7 +84,7 @@ async function capturePage(page: Page, slot: string) {
 /** Compares the image in `turnedSlot` with the one in `uprightSlot` turned clockwise by `degrees`. */
 async function compareTurned(page: Page, uprightSlot: string, turnedSlot: string, degrees: number) {
   return page.evaluate(
-    ([a, b, deg]) => {
+    ([a, b, deg, src, block]) => {
       const w0 = window as unknown as Record<string, OffscreenCanvas>;
       const up = w0[a as string] as OffscreenCanvas;
       const tu = w0[b as string] as OffscreenCanvas;
@@ -109,27 +102,11 @@ async function compareTurned(page: Page, uprightSlot: string, turnedSlot: string
       x1.drawImage(up, 0, 0);
       const da = x1.getImageData(0, 0, w, h).data;
       const db = (tu.getContext('2d') as OffscreenCanvasRenderingContext2D).getImageData(0, 0, w, h).data;
-      let sum = 0;
-      let big = 0;
-      let max = 0;
-      let white = 0;
-      let uprightWhite = 0;
-      for (let i = 0; i < da.length; i += 4) {
-        const d = Math.max(
-          Math.abs((da[i] as number) - (db[i] as number)),
-          Math.abs((da[i + 1] as number) - (db[i + 1] as number)),
-          Math.abs((da[i + 2] as number) - (db[i + 2] as number))
-        );
-        sum += d;
-        if (d > 64) big++;
-        if (d > max) max = d;
-        if (db[i] === 255 && db[i + 1] === 255 && db[i + 2] === 255) white++;
-        if (da[i] === 255 && da[i + 1] === 255 && da[i + 2] === 255) uprightWhite++;
-      }
-      const pixels = da.length / 4;
-      return { width: w, height: h, meanDiff: sum / pixels, bigShare: big / pixels, maxDiff: max, white, uprightWhite };
+      // The shared comparison (tests/helpers/image-diff.ts), from its source text
+      const stats = new Function(`return ${src}`)() as typeof diffStats;
+      return stats(da, db, w, h, block as number);
     },
-    [uprightSlot, turnedSlot, degrees] as const
+    [uprightSlot, turnedSlot, degrees, diffStats.toString(), DIFF_BLOCK] as const
   );
 }
 
@@ -156,13 +133,28 @@ test.describe('H2b turned pages at 400 %', () => {
     for (const doc of DOCS) {
       test(`${doc.name}: 90, 180 and 270 degrees`, async ({ page }) => {
         test.setTimeout(240_000);
-        await open(page, doc.make(), `${doc.name}.pdf`, 1);
+        const bytes = doc.make();
+        await open(page, bytes, `${doc.name}.pdf`, 1);
         await zoomTo(page, 400);
         await expect(page.getByTestId('zoom-display')).toHaveText('400%');
         const first = page.locator('[data-testid="page-container"][data-page-index="0"]');
         await settled(page);
         await expect(first).toBeInViewport({ ratio: 1 });
         await capturePage(page, '__upright');
+        const exact: Record<string, unknown> = {};
+        const expectExact = async (degrees: 0 | 90 | 180 | 270) => {
+          const shot = await capturePageRgba(page, 0);
+          const ref = renderReferencePage(bytes, 0, 4, 1, degrees);
+          expect([shot.width, shot.height], `${doc.name} ${degrees}: size`).toEqual([ref.width, ref.height]);
+          const d = compareRgba(shot.rgba, ref.rgba, ref.width);
+          exact[degrees] = d;
+          expect(d, `${doc.name} ${degrees}: pixels that differ from MuPDF tiles`).toEqual({
+            differing: 0,
+            maxDiff: 0,
+            first: null,
+          });
+        };
+        await expectExact(0);
 
         const results: Record<string, unknown> = {};
         for (const degrees of [90, 180, 270] as const) {
@@ -170,18 +162,13 @@ test.describe('H2b turned pages at 400 %', () => {
           await settled(page);
           await expect(first).toBeInViewport({ ratio: 1 });
           await capturePage(page, '__turned');
+          await expectExact(degrees);
           const r = await compareTurned(page, '__upright', '__turned', degrees);
           results[degrees] = r;
           expect(r, `${doc.name} ${degrees}`).not.toHaveProperty('sizeMismatch');
-          const m = r as { meanDiff: number; bigShare: number; white: number; uprightWhite: number };
-          expect(m.uprightWhite, `${doc.name}: white pixels at 0 degrees`).toBe(0);
-          expect(m.white, `${doc.name} ${degrees}: white pixels`).toBe(0);
-          expect(m.meanDiff, `${doc.name} ${degrees}: mean difference`).toBeLessThanOrEqual(MATCH.meanDiffMax);
-          expect(m.bigShare, `${doc.name} ${degrees}: share of pixels off by > ${MATCH.bigDiff}`).toBeLessThanOrEqual(
-            MATCH.bigShareMax
-          );
+          expect(turnedMismatches(r as DiffStats), `${doc.name} ${degrees}`).toEqual([]);
         }
-        test.info().annotations.push({ type: 'image-diff', description: JSON.stringify(results) });
+        test.info().annotations.push({ type: 'image-diff', description: JSON.stringify({ results, exact }) });
         console.log(`[H2B-ROTATION] ${JSON.stringify({ doc: doc.name, results })}`);
       });
     }
