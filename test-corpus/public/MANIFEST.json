@@ -406,6 +406,33 @@
       "sha256": "8643ed9d767fba47655b13e8ef8fdc92f1e35cb7721515eefc9d3bcc68331301"
     },
     {
+      "file": "thai-100-pages.pdf",
+      "description": "100 A4 pages full of Thai text in an embedded subset font, portrait and landscape in turn: the document with content for the performance targets.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "The document: made for this project by the script, no third-party content; covered by the repository's license (LICENSE). The embedded font Sarabun: SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 100,
+      "pageSizes": [
+        "595 x 842, rotate 0 (odd pages)",
+        "842 x 595, rotate 0 (even pages)"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "correct"
+        }
+      ],
+      "text": [
+        [
+          "หน้า 1 จาก 100 (page N: \"หน้า N จาก 100\")",
+          "then 20 lines on a portrait page, 14 on a landscape page: line n of page i (both from 0) is THAI_LINES[(i + n) mod 4]"
+        ]
+      ],
+      "bytes": 65923,
+      "sha256": "e8f441bc9030c2db8d6a271ed6b5790783f071cd0db0340e9f260a2f0d839ff2"
+    },
+    {
       "file": "pages-2000.pdf",
       "description": "2,000 A4 pages, portrait and landscape in turn, each with its number.",
       "source": "synthetic: scripts/build-corpus.ts",

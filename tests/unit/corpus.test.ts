@@ -8,6 +8,9 @@ import {
   manifestOf,
   MIXED_PAGES,
   PUA_FOR,
+  THAI_BOOK_LINES,
+  THAI_BOOK_PAGES,
+  thaiBookHeading,
   readFont,
   THAI_LINES,
   type Manifest,
@@ -61,7 +64,7 @@ const sizesOf = (doc: mupdf.PDFDocument) =>
 
 describe('H7: the corpus is what the script makes', () => {
   it('building again gives the committed files, byte for byte, and the committed manifest', () => {
-    expect(built.length).toBe(12);
+    expect(built.length).toBe(13);
     for (const { entry, bytes } of built) {
       const onDisk = committed(entry.file);
       expect({ file: entry.file, bytes: onDisk.length }).toEqual({
@@ -318,6 +321,27 @@ describe('H7: each file has the property it is there for', () => {
     const doc = open('mixed-sizes.pdf');
     expect(sizesOf(doc)).toEqual(MIXED_PAGES.map(([, w, h, r]) => [w, h, r]));
     expect(linesOf(doc, 3)).toEqual(['A3 landscape 1191 x 842 rotate 0']);
+  });
+
+  it('thai-100-pages: 100 pages of Thai text, portrait and landscape in turn', () => {
+    const doc = open('thai-100-pages.pdf');
+    expect(doc.countPages()).toBe(THAI_BOOK_PAGES);
+    const sizes = sizesOf(doc);
+    expect(sizes[0]).toEqual([595, 842, 0]);
+    expect(sizes[1]).toEqual([842, 595, 0]);
+    expect(sizes[99]).toEqual([842, 595, 0]);
+    for (const index of [0, 1, 57, 99]) {
+      const lines = linesOf(doc, index);
+      const count = index % 2 === 0 ? THAI_BOOK_LINES : THAI_BOOK_LINES - 6;
+      expect(lines.length, `page ${index}`).toBe(count + 1);
+      expect(lines[0]).toBe(thaiBookHeading(index));
+      expect(lines[1]).toBe(THAI_LINES[index % THAI_LINES.length]);
+      expect(lines[count]).toBe(THAI_LINES[(index + count - 1) % THAI_LINES.length]);
+    }
+    // One font for all pages, and the last line of a page is on the page
+    expect(fontsOf(doc, 0)[0]!.get('BaseFont').asName()).toBe(
+      fontsOf(doc, 99)[0]!.get('BaseFont').asName()
+    );
   });
 
   it('pages-2000: 2,000 pages, portrait and landscape in turn, each numbered', () => {

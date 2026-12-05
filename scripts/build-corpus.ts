@@ -536,6 +536,37 @@ export const MIXED_PAGES: ReadonlyArray<[string, number, number, Rotate]> = [
   ['A4 landscape', 842, 595, 270],
 ];
 
+export const THAI_BOOK_PAGES = 100;
+export const THAI_BOOK_LINES = 20;
+/** First line of page `index` of thai-100-pages.pdf */
+export const thaiBookHeading = (index: number) => `หน้า ${index + 1} จาก ${THAI_BOOK_PAGES}`;
+
+/**
+ * 100 A4 pages full of Thai text (embedded subset font), portrait and landscape in
+ * turn: a document with content for the performance targets (first page, scrolling,
+ * zooming), where the blank and one-line files say little.
+ */
+function thaiBookDoc(fontBytes: Uint8Array): Doc {
+  const doc = new mupdf.PDFDocument();
+  const font = new mupdf.Font('Sarabun', fontBytes);
+  const fontRef = doc.addFont(font);
+  const resources = doc.addObject(doc.newDictionary());
+  const fonts = doc.newDictionary();
+  fonts.put('F1', fontRef);
+  resources.put('Font', fonts);
+  for (let i = 0; i < THAI_BOOK_PAGES; i++) {
+    const [w, h] = i % 2 === 0 ? A4 : A4_LANDSCAPE;
+    const lines = [thaiBookHeading(i)];
+    // A landscape page is lower: fewer lines
+    const count = i % 2 === 0 ? THAI_BOOK_LINES : THAI_BOOK_LINES - 6;
+    for (let n = 0; n < count; n++) lines.push(THAI_LINES[(i + n) % THAI_LINES.length]!);
+    doc.insertPage(-1, doc.addPage([0, 0, w, h], 0, resources, textContent(font, lines, h, 16)));
+  }
+  doc.subsetFonts();
+  font.destroy();
+  return doc;
+}
+
 /** 2,000 A4 pages, portrait and landscape in turn, each with its number */
 function manyPagesDoc(count: number): Doc {
   const doc = new mupdf.PDFDocument();
@@ -774,6 +805,26 @@ export function buildCorpus(fontBytes: Uint8Array): CorpusFile[] {
       text: MIXED_PAGES.map(([label, w, h, r]) => [`${label} ${w} x ${h} rotate ${r}`]),
     },
     save(mixedSizesDoc())
+  );
+
+  add(
+    {
+      file: 'thai-100-pages.pdf',
+      description:
+        '100 A4 pages full of Thai text in an embedded subset font, portrait and landscape in turn: the document with content for the performance targets.',
+      source: SOURCE,
+      license: LICENSE,
+      pages: THAI_BOOK_PAGES,
+      pageSizes: ['595 x 842, rotate 0 (odd pages)', '842 x 595, rotate 0 (even pages)'],
+      fonts: sarabun(true, 'correct'),
+      text: [
+        [
+          `${thaiBookHeading(0)} (page N: "หน้า N จาก ${THAI_BOOK_PAGES}")`,
+          `then ${THAI_BOOK_LINES} lines on a portrait page, ${THAI_BOOK_LINES - 6} on a landscape page: line n of page i (both from 0) is THAI_LINES[(i + n) mod ${THAI_LINES.length}]`,
+        ],
+      ],
+    },
+    save(thaiBookDoc(fontBytes))
   );
 
   const many = 2000;
