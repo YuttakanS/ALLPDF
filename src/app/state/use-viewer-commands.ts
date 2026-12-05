@@ -6,7 +6,7 @@ import type { DocExportPagesResult, PageExportSpec } from '../../shared/protocol
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import { selectActivePages } from './selectors';
-import { type SessionStore, useSessionStore } from './session-store';
+import { type Session, type SessionStore, useSessionStore } from './session-store';
 
 /**
  * Phase 1H / H1a: user commands of the viewer (toolbar, keyboard, sidebar).
@@ -50,6 +50,15 @@ export const defaultViewerCommandDeps: ViewerCommandDeps = {
   download: downloadFile,
 };
 
+/**
+ * Phase 1H / H1a.1: an async command remembers the session it started in. When the
+ * user has opened another file by the time it finishes, it writes nothing (state,
+ * busy flag, toast) and does not save or download the old document's result.
+ */
+function isLive(store: SessionStore, session: Session): () => boolean {
+  return () => store.session === session;
+}
+
 export function createViewerCommands(
   store: SessionStore,
   t: Translate,
@@ -82,6 +91,7 @@ export function createViewerCommands(
     addFiles: async (files) => {
       const session = store.session;
       if (!session) return;
+      const live = isLive(store, session);
       const list = Array.from(files);
       store.setBusy(true, t('progress.loading'));
       try {
@@ -90,46 +100,52 @@ export function createViewerCommands(
             continue;
           }
           const buffer = await file.arrayBuffer();
+          if (!live()) return;
           const newDoc = await deps.openMergeDocument(buffer, session.primaryDoc);
-          if (store.session !== session) {
+          if (!live()) {
             // A new file replaced this session while the merge was loading
             await newDoc.close();
             return;
           }
           store.registerDocument(newDoc, file.name);
           await store.loadDocSizes(newDoc);
+          // Once registered, the document belongs to the session and closes with it
+          if (!live()) return;
           session.pageModel.addDocumentPages(newDoc.docId, newDoc.pageCount);
           store.showToast(t('toast.mergeSuccess', { count: newDoc.pageCount }), 'success');
         }
       } catch (err) {
-        console.error('Failed to open PDF for merge:', err);
+        if (live()) console.error('Failed to open PDF for merge:', err);
       } finally {
-        store.setBusy(false);
+        if (live()) store.setBusy(false);
       }
     },
-
     removeDocument: (docId) => {
       store.removeDocument(docId);
       store.showToast(t('toast.removeDocSuccess'), 'info');
     },
 
     executeSplit: async (groups) => {
-      const primary = store.session?.primaryDoc;
-      if (!primary) return;
+      const session = store.session;
+      if (!session) return;
+      const live = isLive(store, session);
       store.setBusy(true, t('progress.loading'));
       try {
-        const output = await deps.runSplit(primary, selectActivePages(store.getState()), groups);
+        const output = await deps.runSplit(session.primaryDoc, selectActivePages(store.getState()), groups);
+        // The user opened another file meanwhile: drop the old document's result
+        if (!live()) return;
         deps.download(output);
         store.showToast(t('toast.splitSuccess'), 'success');
       } finally {
-        store.setBusy(false);
+        if (live()) store.setBusy(false);
       }
     },
 
     exportPdf: async () => {
-      const primary = store.session?.primaryDoc;
+      const session = store.session;
       const active = selectActivePages(store.getState());
-      if (!primary || active.length === 0) return;
+      if (!session || active.length === 0) return;
+      const live = isLive(store, session);
 
       store.setBusy(true, t('progress.loading'));
       const specs: PageExportSpec[] = active.map((p) => ({
@@ -138,14 +154,16 @@ export function createViewerCommands(
         rotationDelta: p.rotationDelta,
       }));
       try {
-        const result = await deps.exportPages(primary, specs);
+        const result = await deps.exportPages(session.primaryDoc, specs);
+        // The user opened another file meanwhile: drop the old document's result
+        if (!live()) return;
         store.setExportWarnings(result.warnings && result.warnings.length > 0 ? result.warnings : null);
         await deps.saveExport(result.buffer, 'เอกสาร_ส่งออก.pdf');
         store.showToast(t('toast.exportSuccess'), 'success');
       } catch (err) {
-        console.error('Failed to export PDF:', err);
+        if (live()) console.error('Failed to export PDF:', err);
       } finally {
-        store.setBusy(false);
+        if (live()) store.setBusy(false);
       }
     },
   };

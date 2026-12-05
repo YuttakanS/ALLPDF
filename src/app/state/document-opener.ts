@@ -23,6 +23,7 @@ const IDLE: OpenerState = { status: 'idle' };
 
 export class DocumentOpener {
   private state: OpenerState = IDLE;
+  private ticket = 0;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -43,14 +44,27 @@ export class DocumentOpener {
     for (const listener of this.listeners) listener();
   }
 
+  /**
+   * Opens `source` as a new session. Every call takes a ticket; only the latest call
+   * may change the session or the opener state, so the file the user chose last
+   * always wins. An older open that finishes later is dropped and its document is
+   * closed in the worker. A failed open leaves the current session as it was.
+   */
   async open(source: OpenSource): Promise<void> {
+    const ticket = ++this.ticket;
     this.setState({ status: 'loading', fileName: source.name });
     try {
       const bytes = await source.read();
+      if (ticket !== this.ticket) return;
       const doc = await this.openPdf(bytes);
+      if (ticket !== this.ticket) {
+        await doc.close();
+        return;
+      }
       void this.store.openSession(doc, source.name);
       this.setState(IDLE);
     } catch (err) {
+      if (ticket !== this.ticket) return;
       this.setState({ status: 'error', error: err });
     }
   }
