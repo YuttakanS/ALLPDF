@@ -115,7 +115,7 @@ export const AppContent: React.FC = () => {
   const cancelPassword = useCallback(() => opener.cancelPassword(), [opener]);
 
   const openFile = useCallback(
-    (file: File) => opener.open({ name: file.name, read: () => file.arrayBuffer() }),
+    (file: File) => opener.open({ name: file.name, size: file.size, read: () => file.arrayBuffer() }),
     [opener]
   );
 

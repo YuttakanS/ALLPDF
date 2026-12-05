@@ -1,5 +1,6 @@
 import { PdfDocument } from '../../engine';
-import { PdfEngineError } from '../../shared/errors';
+import { PdfEngineError, TooLargeError } from '../../shared/errors';
+import { MAX_FILE_BYTES } from '../../shared/limits';
 import type { SessionStore } from './session-store';
 
 /**
@@ -14,6 +15,8 @@ import type { SessionStore } from './session-store';
 /** A file to open. `read` returns fresh bytes on every call (the worker takes them). */
 export interface OpenSource {
   name: string | null;
+  /** Size in bytes when known without reading (a File); checked before `read` */
+  size?: number;
   read: () => Promise<ArrayBuffer>;
 }
 
@@ -143,15 +146,20 @@ export class DocumentOpener {
   private async attempt(ticket: number, source: OpenSource, password?: string): Promise<void> {
     const isCurrent = () => ticket === this.ticket;
     try {
+      // H3: a file over the ceiling is refused before its bytes are read into memory
+      if (source.size !== undefined && source.size > MAX_FILE_BYTES) {
+        throw new TooLargeError(source.size, MAX_FILE_BYTES);
+      }
       const bytes = await source.read();
       if (!isCurrent()) return;
+      const size = source.size ?? bytes.byteLength; // the worker takes the buffer
       const doc = await this.openPdf(bytes, password);
       if (!isCurrent()) {
         await doc.close();
         return;
       }
       this.pending = null;
-      void this.store.openSession(doc, source.name);
+      void this.store.openSession(doc, source.name, { bytes: size });
       this.setState(IDLE);
     } catch (err) {
       if (!isCurrent()) return;

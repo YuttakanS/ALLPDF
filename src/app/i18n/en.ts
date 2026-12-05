@@ -72,6 +72,9 @@ export const en: Record<TranslationKey, string> = {
   'toast.moveSuccess': 'Pages reordered',
   'toast.mergeSuccess': 'Document added ({count} pages)',
   'toast.removeDocSuccess': 'Document removed',
+  'toast.fileTooLarge': '"{name}" was not added: the file is too large ({size} MB). The maximum is {max} MB.',
+  'toast.totalTooLarge':
+    '"{name}" was not added: the open files together would be larger than {max} MB. Remove a document you do not need, or open this file on its own.',
   'toast.exportSuccess': 'PDF exported successfully',
   'toast.splitSuccess': 'PDF split successfully',
   'toast.undoSuccess': 'Action undone',

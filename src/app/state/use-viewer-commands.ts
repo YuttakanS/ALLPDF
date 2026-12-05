@@ -5,6 +5,7 @@ import { downloadFile, executeSplit, type SplitGroup, type SplitOutput } from '.
 import type { DocExportPagesResult, PageExportSpec } from '../../shared/protocol';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n';
+import { MAX_FILE_BYTES, MAX_SESSION_BYTES } from '../../shared/limits';
 import { looksLikePdf } from './document-opener';
 import { selectActivePages } from './selectors';
 import { type Session, type SessionStore, useSessionStore } from './session-store';
@@ -100,6 +101,19 @@ export function createViewerCommands(
           // H1b.1: also PDFs without a .pdf name or MIME type (checked by header)
           if (!(await looksLikePdf(file))) continue;
           if (!live()) return;
+          // H3: refused before the bytes are read, with the reason; the next file goes on
+          const mb = (bytes: number) => Math.ceil(bytes / (1024 * 1024));
+          if (file.size > MAX_FILE_BYTES) {
+            store.showToast(
+              t('toast.fileTooLarge', { name: file.name, size: mb(file.size), max: mb(MAX_FILE_BYTES) }),
+              'warning'
+            );
+            continue;
+          }
+          if (store.sessionBytes() + file.size > MAX_SESSION_BYTES) {
+            store.showToast(t('toast.totalTooLarge', { name: file.name, max: mb(MAX_SESSION_BYTES) }), 'warning');
+            continue;
+          }
           const buffer = await file.arrayBuffer();
           if (!live()) return;
           const newDoc = await deps.openMergeDocument(buffer, session.primaryDoc);
@@ -108,7 +122,7 @@ export function createViewerCommands(
             await newDoc.close();
             return;
           }
-          store.registerDocument(newDoc, file.name);
+          store.registerDocument(newDoc, file.name, file.size);
           await store.loadDocSizes(newDoc);
           // Once registered, the document belongs to the session and closes with it
           if (!live()) return;

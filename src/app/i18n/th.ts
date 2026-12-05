@@ -70,6 +70,9 @@ export const th = {
   'toast.moveSuccess': 'จัดเรียงหน้าเอกสารใหม่แล้ว',
   'toast.mergeSuccess': 'เพิ่มเอกสารสำเร็จ ({count} หน้า)',
   'toast.removeDocSuccess': 'ลบเอกสารสำเร็จ',
+  'toast.fileTooLarge': 'ไม่ได้เพิ่ม "{name}": ไฟล์ใหญ่เกินไป ({size} MB) ขนาดสูงสุดคือ {max} MB',
+  'toast.totalTooLarge':
+    'ไม่ได้เพิ่ม "{name}": ไฟล์ที่เปิดอยู่รวมกันจะเกิน {max} MB ลองลบเอกสารที่ไม่ใช้ออก หรือเปิดไฟล์นี้แยกต่างหาก',
   'toast.exportSuccess': 'บันทึกเอกสารสำเร็จ',
   'toast.splitSuccess': 'แบ่งไฟล์เอกสารสำเร็จ',
   'toast.undoSuccess': 'ย้อนกลับสำเร็จ',

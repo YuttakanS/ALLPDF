@@ -45,6 +45,8 @@ export interface DocumentMeta {
   /** File name, or null when the document has no file (demo); UI shows a generic label. */
   name: string | null;
   pageCount: number;
+  /** H3: size of the file in bytes, when known (counted against MAX_SESSION_BYTES) */
+  bytes?: number;
 }
 
 /** Objects owned by one session. The reference changes only when a new session starts. */
@@ -92,6 +94,8 @@ export interface ViewerState {
 export interface OpenSessionOptions {
   initialZoom?: number;
   initialPageModel?: PageListModel;
+  /** Size of the file in bytes */
+  bytes?: number;
 }
 
 const EMPTY_DOCS: ReadonlyMap<string, PdfDocument> = new Map();
@@ -126,6 +130,8 @@ export function initialViewerState(): ViewerState {
 }
 
 export const TOAST_DURATION_MS = 3000;
+/** Warnings say why something did not happen: they stay long enough to be read */
+export const WARNING_TOAST_DURATION_MS = 8000;
 
 export class SessionStore {
   private state: ViewerState = initialViewerState();
@@ -225,7 +231,7 @@ export class SessionStore {
       session,
       zoom: options.initialZoom ?? DEFAULT_ZOOM,
       docs: new Map([[doc.docId, doc]]),
-      docMeta: { [doc.docId]: { name, pageCount: doc.pageCount } },
+      docMeta: { [doc.docId]: { name, pageCount: doc.pageCount, bytes: options.bytes } },
       currentPageId: first ? first.id : null,
     });
 
@@ -321,12 +327,19 @@ export class SessionStore {
   }
 
   /** Adds a merged document to the session (its pages are added by the caller). */
-  registerDocument(doc: PdfDocument, name: string | null): void {
+  registerDocument(doc: PdfDocument, name: string | null, bytes?: number): void {
     if (!this.state.session) return;
     this.setState({
       docs: new Map(this.state.docs).set(doc.docId, doc),
-      docMeta: { ...this.state.docMeta, [doc.docId]: { name, pageCount: doc.pageCount } },
+      docMeta: { ...this.state.docMeta, [doc.docId]: { name, pageCount: doc.pageCount, bytes } },
     });
+  }
+
+  /** H3: bytes of the files open in the session (documents closed since do not count). */
+  sessionBytes(): number {
+    let total = 0;
+    for (const meta of Object.values(this.state.docMeta)) total += meta.bytes ?? 0;
+    return total;
   }
 
   /**
@@ -604,7 +617,7 @@ export class SessionStore {
     const timer = setTimeout(() => {
       this.toastTimers.delete(timer);
       this.dismissToast(id);
-    }, TOAST_DURATION_MS);
+    }, type === 'warning' ? WARNING_TOAST_DURATION_MS : TOAST_DURATION_MS);
     this.toastTimers.add(timer);
   }
 

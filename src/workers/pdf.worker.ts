@@ -29,6 +29,7 @@ import type {
 } from '../shared/protocol';
 import { PRIORITY, RequestQueue, type QueueEntry } from './request-queue';
 import { StaleRequestError } from '../shared/errors';
+import { MAX_FILE_BYTES } from '../shared/limits';
 
 let mupdfInstance: typeof MuPdfType | null = null;
 
@@ -39,7 +40,7 @@ async function getMuPdf(): Promise<typeof MuPdfType> {
   return mupdfInstance;
 }
 
-const DEFAULT_MAX_BYTES = 200 * 1024 * 1024; // 200 MB
+const DEFAULT_MAX_BYTES = MAX_FILE_BYTES;
 const activeDocs = new Map<string, MuPdfType.PDFDocument>();
 
 export function getActiveDocCount(): number {
