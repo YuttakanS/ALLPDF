@@ -224,7 +224,7 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - Performance: ตารางก่อน/หลังใน ADR-002 (ก่อน = 3c48a05): render ต่อ tile ตามขนาดหน้า, เวลาหน้าแรกครบของ A4 100/500 หน้า, long task ตอน scroll ที่ 400% DPR 1 และ 2, backing store, จำนวน canvas ต่อหน้า
 
 ### H3 หน่วยความจำและวงจรชีวิต
-- งาน: ปิดเอกสารเมื่อ session จบและเมื่อเอกสารถูกลบจนไม่เหลือใน undo history; `DOC_CLOSE` เรียก `destroy()` กับ `PDFDocument` (ตอนนี้ปล่อยให้ GC); thumbnail cache เป็น LRU มีเพดานและ `close()` bitmap; เพดานรวมทุกไฟล์; แจ้งเตือนเมื่อไฟล์ใหญ่เกิน; หาสาเหตุของงานตอน viewer ขึ้นจอที่ CPU 6× ด้วยการตัดทีละส่วน (React render แรก 50–59 ms บางรอบ และ frame style/layout ~230–250 ms ซึ่ง `InlineNode::ShapeText` ใช้ ~52 ms; DOM ~122 node; ที่ CPU ปกติ 34 ms) แก้เมื่อสาเหตุชัดและแก้ได้เล็ก ไม่เช่นนั้นบันทึกผลวัดใน ADR-002
+- งาน: ปิดเอกสารเมื่อ session จบและเมื่อเอกสารถูกลบจนไม่เหลือใน undo history; `DOC_CLOSE` เรียก `destroy()` กับ `PDFDocument` (ตอนนี้ปล่อยให้ GC); thumbnail cache เป็น LRU มีเพดานและ `close()` bitmap; เพดานรวมทุกไฟล์; แจ้งเตือนเมื่อไฟล์ใหญ่เกิน; หาสาเหตุของงานตอน viewer ขึ้นจอที่ CPU 6× ด้วยการตัดทีละส่วน (React render แรก 50–59 ms บางรอบ และ frame style/layout ~230–250 ms ซึ่ง `InlineNode::ShapeText` ใช้ ~52 ms; DOM ~122 node; ที่ CPU ปกติ 34 ms) แก้เมื่อสาเหตุชัดและแก้ได้เล็ก ไม่เช่นนั้นบันทึกผลวัดใน ADR-002; วัด long task ตอนหมุนหน้าที่ 400% DPR 2 (ภาพชั่วคราววาดแถบเก่าทุกแถบลงแถบใหม่ทุกแถบ, Reviewer N3 ของ H2b.1) และลดให้วาดเฉพาะแถบที่ทับกันถ้าเกิน 50 ms
 - ไฟล์: `src/app/viewer/ThumbnailSidebar.tsx`, `src/app/viewer/tile-cache.ts`, `src/app/state/session-store.ts`, `src/workers/pdf.worker.ts`, `src/shared/errors.ts`
 - เกณฑ์เสร็จ: unit test เปิด-ปิด 20 รอบ จำนวนเอกสารใน worker กลับเป็น 0; thumbnail cache ไม่เกินเพดานกับไฟล์ 2,000 หน้า; เปิดไฟล์รวมเกิน 400 MB ได้ข้อความเตือน ไม่ crash
 - Performance: วัด heap ของ worker ก่อน/หลังปิดเอกสาร
@@ -548,7 +548,7 @@ flowchart LR
 | H1a.1 + H1b Drop zone, dialog รหัสผ่าน, ข้อความ error | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก b แก้แล้ว; ข้อพบ 3 ข้อ (dialog และการลากวาง) ย้ายไป H1b.1 |
 | H1b.1 + H2a Render ฝั่ง main thread | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก c แก้แล้ว (render ต่อ tile 3–8 → 1.00); push ถึง a8822ea; ข้อพบ 2 ข้อย้ายไป H2a.1 |
 | H2a.1 + H2b Render ฝั่ง worker | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก d แก้แล้ว และแก้บั๊กภาพของหน้าที่ไม่ใช่ Letter ที่ H2a ทำเข้ามา; push ถึง 3c48a05; ข้อพบ 5 ข้อย้ายไป H2b.1 (2 ข้อเป็นเกณฑ์ของ H2 ที่ยังไม่ผ่าน); **CI ที่ 3c48a05 ล้ม 1 test** (`viewer.spec.ts:75`) แก้ใน H2b.1 |
-| H2b.1 ข้อพบของ H2b และ CI ที่ล้มที่ 3c48a05 | Builder ทำครบ 7 ข้อ (cb42c8d..f136949 + docs) — รอ review; เบี่ยงจากแผน 1 ข้อ: S3 ใช้การเทียบภาพกับ MuPDF ทุกพิกเซลแทนเกณฑ์ต่อบล็อก (บล็อกของภาพถูกได้ 10.3) |
+| H2b.1 ข้อพบของ H2b และ CI ที่ล้มที่ 3c48a05 | ผ่าน review (ไม่มี Critical; S1 ตัวเลขหน้าแรกครบเติมแล้ว, N1/N2/N4/N5 แก้แล้ว, N3 ย้ายไป H3; ยอมรับการเบี่ยงของ S3) — push ถึง 9e2f598+; เงื่อนไข: CI บน origin/phase-1h ต้องผ่าน |
 | H3 + H4 (ชุดเดียว) → H5 + H6 (+R7a) + H7 (ชุดเดียว) | รอ |
 
 ลำดับหลังจบ 1H: Phase 1.5 เป็นสายหลัก คู่ขนานกับ R1 → R7b → R7c → R7d
