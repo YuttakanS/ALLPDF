@@ -145,11 +145,16 @@ export const ViewerViewport = memo(function ViewerViewport() {
         {visiblePages.map((layout) => (
           <div
             key={layout.entry.id}
+            // Centred by layout, not with translateX(-50%): a transform of half a pixel
+            // (odd page width) is not snapped to device pixels for turned content, and
+            // the rotation placeholder was drawn resampled (H3)
             style={{
               position: 'absolute',
               top: `${layout.top}px`,
-              left: '50%',
-              transform: 'translateX(-50%)',
+              left: 0,
+              right: 0,
+              display: 'flex',
+              justifyContent: 'center',
             }}
           >
             <PageView

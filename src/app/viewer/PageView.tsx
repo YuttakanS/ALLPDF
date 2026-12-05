@@ -49,6 +49,8 @@ interface CanvasTiles {
   tickets: Map<string, TileTicket>;
   /** Tiles inside the viewport window at the last effect run (reused, not reallocated) */
   wanted: Set<string>;
+  /** H3: placeholder after a rotation (see the component comment) */
+  ghost: Ghost | null;
 }
 
 /** Rows of tiles kept on canvases above and below the viewport window */
@@ -69,27 +71,24 @@ function normalizeRotation(degrees: number): PageRotation {
   return r as PageRotation;
 }
 
-/**
- * Draws the old canvas `src` (rows of the page at the old rotation, `srcY` device px
- * from the top of a `srcW` x `srcH` page) turned clockwise by `turn` onto `ctx`,
- * whose canvas starts `destY` device px from the top of the turned page. A
- * placeholder until the new tiles arrive.
- */
-function drawTurned(
-  ctx: CanvasRenderingContext2D,
-  src: HTMLCanvasElement,
-  srcY: number,
-  srcW: number,
-  srcH: number,
-  turn: number,
-  destY: number
-): void {
-  if (turn === 90) ctx.setTransform(0, 1, -1, 0, srcH, -destY);
-  else if (turn === 180) ctx.setTransform(-1, 0, 0, -1, srcW, srcH - destY);
-  else if (turn === 270) ctx.setTransform(0, -1, 1, 0, 0, srcW - destY);
-  else return;
-  ctx.drawImage(src, 0, srcY);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+/** The old canvases of a page that was just turned, shown turned until the new tiles are drawn */
+interface Ghost {
+  el: HTMLDivElement;
+  strips: Strip[];
+}
+
+function freeGhost(st: CanvasTiles): void {
+  if (!st.ghost) return;
+  for (const strip of st.ghost.strips) freeStrip(strip);
+  st.ghost.el.remove();
+  st.ghost = null;
+}
+
+/** The ghost goes when every tile of the viewport window is drawn over it. */
+function dropGhostWhenCovered(st: CanvasTiles): void {
+  if (!st.ghost) return;
+  for (const key of st.wanted) if (!st.drawn.has(key)) return;
+  freeGhost(st);
 }
 
 /**
@@ -111,7 +110,9 @@ function drawTurned(
  * H2b: canvases cover only the rows of the page in the viewport window plus
  * COVER_PAD_ROWS above and below, not the whole page (at 400 % and DPR 2 a whole
  * page is 118 MB). The canvases are made here, not by React, so that on a rotation
- * the old pixels can be drawn turned as a placeholder until the new tiles arrive.
+ * the old canvases can stay as a placeholder until the new tiles arrive (H3: turned
+ * with a CSS transform under the new, transparent canvases; removed when every tile
+ * of the viewport window is drawn. Nothing is copied.)
  *
  * H2b.1 (Reviewer S4): the page is a stack of canvas strips of STRIP_ROWS tile rows.
  * When the window moves, strips that leave the covered rows are freed and new ones
@@ -171,6 +172,7 @@ export const PageView: React.FC<PageViewProps> = ({
       drawn: new Map(),
       tickets: new Map(),
       wanted: new Set(),
+      ghost: null,
     });
 
     const effectiveScale = scale * dpr;
@@ -183,16 +185,38 @@ export const PageView: React.FC<PageViewProps> = ({
     const view = `${sessionId}|${doc.docId}|${pageIndex}|${scale}|${dpr}`;
     const prefix = `${view}|${rotation}`;
     const reset = st.prefix !== prefix || st.width !== canvasW || st.height !== canvasH;
-    // Same page and zoom, only turned: the old strips are drawn turned onto the new ones
-    let placeholder: { strips: Map<number, Strip>; rotation: PageRotation; width: number; height: number } | null =
-      null;
     if (reset) {
+      freeGhost(st);
       // Tiles of the old zoom/rotation are not wanted any more
       for (const ticket of st.tickets.values()) ticket.cancel();
       st.tickets.clear();
       st.drawn.clear();
       if (st.strips.size > 0 && st.view === view && st.width > 0) {
-        placeholder = { strips: st.strips, rotation: st.rotation, width: st.width, height: st.height };
+        // Same page and zoom, only turned: the old canvases stay, turned with CSS, under
+        // the new (transparent) ones until the new tiles cover them. No pixel is copied.
+        // H3: drawing the old strips turned onto the new ones took 80-107 ms per turn
+        // at 400 % and DPR 2, whatever the size of the part drawn (ADR-002 part 4).
+        const turn = (rotation - st.rotation + 360) % 360;
+        const oldW = st.width / dpr;
+        const oldH = st.height / dpr;
+        const el = document.createElement('div');
+        el.style.position = 'absolute';
+        el.style.left = '0';
+        el.style.top = '0';
+        el.style.width = `${oldW}px`;
+        el.style.height = `${oldH}px`;
+        el.style.transformOrigin = '0 0';
+        el.style.pointerEvents = 'none';
+        el.style.transform =
+          turn === 90
+            ? `matrix(0, 1, -1, 0, ${oldH}, 0)`
+            : turn === 180
+              ? `matrix(-1, 0, 0, -1, ${oldW}, ${oldH})`
+              : `matrix(0, -1, 1, 0, 0, ${oldW})`;
+        const strips = Array.from(st.strips.values());
+        for (const strip of strips) el.appendChild(strip.canvas);
+        pageEl.insertBefore(el, pageEl.firstChild);
+        st.ghost = { el, strips };
       } else {
         for (const strip of st.strips.values()) freeStrip(strip);
       }
@@ -229,21 +253,17 @@ export const PageView: React.FC<PageViewProps> = ({
       canvas.style.width = `${containerW}px`;
       canvas.style.height = `${h / dpr}px`;
       canvas.style.display = 'block';
-      const ctx = canvas.getContext('2d', { alpha: false });
+      // Over a ghost the canvas is transparent where no tile is drawn yet; otherwise it
+      // is opaque (a new opaque canvas is black: start from white)
+      const ctx = canvas.getContext('2d', { alpha: st.ghost !== null });
       if (!ctx) continue;
-      // A new canvas is black (alpha: false): start from white
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvasW, h);
-      if (placeholder) {
-        const turn = (rotation - placeholder.rotation + 360) % 360;
-        for (const [oldIndex, old] of placeholder.strips) {
-          drawTurned(ctx, old.canvas, oldIndex * STRIP_H, placeholder.width, placeholder.height, turn, y);
-        }
+      if (!st.ghost) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvasW, h);
       }
       pageEl.appendChild(canvas);
       st.strips.set(index, { canvas, ctx });
     }
-    if (placeholder) for (const strip of placeholder.strips.values()) freeStrip(strip);
 
     const wanted = st.wanted;
     wanted.clear();
@@ -309,10 +329,13 @@ export const PageView: React.FC<PageViewProps> = ({
               if (!target) return;
               target.ctx.drawImage(bitmap, destX, destY - stripY, tileW, tileH);
               st.drawn.set(key, r);
+              dropGhostWhenCovered(st);
             },
             onError: () => {
               // The scheduler's retries are used up (H2a.1): ask again on the next scroll or zoom
               if (st.tickets.get(key) === ticket) st.tickets.delete(key);
+              // Do not keep the old picture over a tile that will not come
+              freeGhost(st);
             },
           }
         );
@@ -327,6 +350,8 @@ export const PageView: React.FC<PageViewProps> = ({
         st.tickets.delete(key);
       }
     }
+    // Every tile came from the cache (e.g. turned back): no ghost needed
+    dropGhostWhenCovered(st);
   }, [
     sizeKnown,
     doc,
@@ -354,6 +379,7 @@ export const PageView: React.FC<PageViewProps> = ({
       st.drawn.clear();
       for (const strip of st.strips.values()) freeStrip(strip);
       st.strips.clear();
+      freeGhost(st);
       st.prefix = '';
       st.view = '';
     },

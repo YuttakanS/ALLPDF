@@ -8,6 +8,8 @@
 // Usage (a metrics build served at --url):
 //   node tests/perf/wheel-probe.mjs --url http://127.0.0.1:4194/ [--dpr 2] [--zoom 400]
 //     [--runs 3] [--wheels 60] [--gap 16] [--throttle 1] [--size letter|a4] [--trace]
+//     [--rotate 4]   H3: instead of the wheel, turn the page --rotate times (clockwise
+//                    button, waiting for the tiles each time) and report the long tasks
 // Output: one `[WHEEL-PROBE] {json}` line per run and a summary line.
 import { chromium, devices } from '@playwright/test';
 import { TRACE_CATEGORIES, analyzeTrace } from './trace-analysis.mjs';
@@ -28,6 +30,7 @@ const gap = Number(arg('gap', 16));
 const throttle = Number(arg('throttle', 1));
 const size = String(arg('size', 'letter'));
 const trace = arg('trace', false) === true;
+const rotate = Number(arg('rotate', 0));
 const SIZES = { letter: { width: 612, height: 792 }, a4: { width: 595, height: 842 } };
 
 const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
@@ -72,6 +75,22 @@ for (let run = 1; run <= runs; run++) {
   const box = await page.getByTestId('viewer-container').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   if (trace) await browser.startTracing(page, { categories: TRACE_CATEGORIES });
+
+  if (rotate > 0) {
+    const from = await page.evaluate(() => performance.now());
+    for (let i = 0; i < rotate; i++) {
+      await page.getByTestId('rotate-cw-btn').click();
+      await waitIdle(page, 60_000, 300);
+    }
+    const tasks = (await page.evaluate(() => window.__wheelLongTasks))
+      .filter((t) => t.duration > 50 && t.startTime >= from)
+      .map((t) => Math.round(t.duration));
+    const result = { run, dpr, zoom: parseInt(await display.innerText(), 10), size, throttle, rotate, longTasks: tasks };
+    if (trace) result.trace = analyzeTrace(JSON.parse((await browser.stopTracing()).toString('utf8')), 50);
+    console.log(`[ROTATE-PROBE] ${JSON.stringify(result)}`);
+    await browser.close();
+    continue;
+  }
 
   const marks = {};
   for (const dir of ['down', 'up']) {
