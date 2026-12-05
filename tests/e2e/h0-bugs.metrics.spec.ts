@@ -63,7 +63,6 @@ test.describe('H0 bug confirmation (expected failures)', () => {
   });
 
   test('b) dropping a PDF on the empty start screen opens it [H1]', async ({ page }) => {
-    test.fail(MARK, 'H0 confirmed bug b: no drop handler while no document is open (App.tsx:158)');
     await page.goto('/');
     await expect(page.getByText('Drag and drop a PDF file here', { exact: false })).toBeVisible();
 
