@@ -275,7 +275,11 @@ for (let run = 1; run <= runs; run++) {
   }
 
   const container = page.getByTestId('viewer-container');
+  const pageNow = () => page.evaluate(() => performance.now());
+  const longTasksSince = (from) =>
+    page.evaluate((f) => window.__probeLongTasks.filter((t) => t.startTime + t.duration >= f).map((t) => Math.round(t.duration)), from);
   if (phases.includes('scroll')) {
+    const from = await pageNow();
     for (let i = 1; i <= 20; i++) {
       await container.evaluate((el, f) => {
         el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
@@ -283,19 +287,25 @@ for (let run = 1; run <= runs; run++) {
       await page.waitForTimeout(100);
     }
     const t = Date.now();
-    result.scroll = { idle: await waitIdle(page), drainMs: Date.now() - t, ...(await collect(page)) };
+    result.scroll = { idle: await waitIdle(page), drainMs: Date.now() - t, longTasks: await longTasksSince(from), ...(await collect(page)) };
     await container.evaluate((el) => (el.scrollTop = 0));
     await waitIdle(page);
     await collect(page);
   }
   if (phases.includes('zoom')) {
+    const from = await pageNow();
     const display = page.getByTestId('zoom-display');
     for (let i = 0; i < 40 && parseInt(await display.innerText(), 10) < 400; i++) {
       await page.getByTestId('zoom-in-btn').click();
       await page.waitForTimeout(60);
     }
     const t = Date.now();
-    result.zoom = { idle: await waitIdle(page, 240_000), drainMs: Date.now() - t, ...(await collect(page)) };
+    result.zoom = {
+      idle: await waitIdle(page, 240_000),
+      drainMs: Date.now() - t,
+      longTasks: await longTasksSince(from),
+      ...(await collect(page)),
+    };
   }
   console.log(`[H2A-PROBE] ${JSON.stringify(result)}`);
   await browser.close();
