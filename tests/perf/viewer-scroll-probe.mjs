@@ -48,7 +48,7 @@ for (let run = 1; run <= runs; run++) {
   await page.goto(new URL(`/?synthetic=${pages}`, url).href);
   await step('goto-done');
   const container = page.getByTestId('viewer-container');
-  await page.locator('[data-testid="page-container"][data-page-index="0"] canvas').waitFor({ timeout: 60_000 });
+  await page.locator('[data-testid="page-container"][data-page-index="0"] canvas').first().waitFor({ timeout: 60_000 });
   await step('first-canvas');
   for (let i = 1; i <= 6; i++) {
     await step(`jump-${i}`);

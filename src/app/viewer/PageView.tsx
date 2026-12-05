@@ -25,24 +25,25 @@ export interface PageViewProps {
   pageTop: number;
 }
 
-/** What the page canvas shows and which tiles it waits for; lives as long as the component. */
+/** One canvas of a page: STRIP_ROWS rows of tiles (made here, not by React) */
+interface Strip {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+}
+
+/** What the page canvases show and which tiles they wait for; lives as long as the component. */
 interface CanvasTiles {
-  /** Session, document, page, zoom and DPR of the canvas (the same page at the same zoom) */
+  /** Session, document, page, zoom and DPR of the canvases (the same page at the same zoom) */
   view: string;
-  /** `view` plus the rotation: what the tiles on the canvas were rendered for */
+  /** `view` plus the rotation: what the tiles on the canvases were rendered for */
   prefix: string;
   rotation: PageRotation;
   /** Size of the whole displayed page in device px */
   width: number;
   height: number;
-  /** The canvas (made here, not by React) and the rows of the page it covers */
-  canvas: HTMLCanvasElement | null;
-  ctx: CanvasRenderingContext2D | null;
-  coverFirst: number;
-  coverLast: number;
-  /** Top of the canvas in device px of the page (`coverFirst * TILE_SIZE`) */
-  coverY: number;
-  /** Tiles drawn on the canvas since it was last cleared, with their row */
+  /** Canvases by strip index; strip s covers tile rows s * STRIP_ROWS .. + STRIP_ROWS - 1 */
+  strips: Map<number, Strip>;
+  /** Tiles drawn since their strip was made, with their row */
   drawn: Map<string, number>;
   /** Tiles asked for and not drawn yet */
   tickets: Map<string, TileTicket>;
@@ -50,8 +51,18 @@ interface CanvasTiles {
   wanted: Set<string>;
 }
 
-/** Rows of tiles kept on the canvas above and below the viewport window */
+/** Rows of tiles kept on canvases above and below the viewport window */
 const COVER_PAD_ROWS = 2;
+/** Tile rows per canvas strip (H2b.1) */
+export const STRIP_ROWS = 2;
+const STRIP_H = STRIP_ROWS * TILE_SIZE;
+
+function freeStrip(strip: Strip): void {
+  strip.canvas.remove();
+  // Free the backing store now, not when the element is collected
+  strip.canvas.width = 0;
+  strip.canvas.height = 0;
+}
 
 function normalizeRotation(degrees: number): PageRotation {
   const r = (((Math.round(degrees / 90) * 90) % 360) + 360) % 360;
@@ -97,14 +108,17 @@ function drawTurned(
  * for the viewport window and the cache key are all in displayed coordinates (bug d:
  * a turned page culled its rows in unturned coordinates and stayed partly white).
  *
- * H2b: the canvas covers only the rows of the page in the viewport window plus
+ * H2b: canvases cover only the rows of the page in the viewport window plus
  * COVER_PAD_ROWS above and below, not the whole page (at 400 % and DPR 2 a whole
- * page is 118 MB). When the window leaves the covered rows the canvas moves: the
- * rows both covers share are copied, in the same layout effect (before paint), so
- * the picture never jumps or goes white. Tiles are drawn at their place on the page
- * minus the canvas top at the time they arrive. The canvas is made here, not by
- * React, so that it can be swapped and, on a rotation, the old pixels drawn turned
- * as a placeholder until the new tiles arrive.
+ * page is 118 MB). The canvases are made here, not by React, so that on a rotation
+ * the old pixels can be drawn turned as a placeholder until the new tiles arrive.
+ *
+ * H2b.1 (Reviewer S4): the page is a stack of canvas strips of STRIP_ROWS tile rows.
+ * When the window moves, strips that leave the covered rows are freed and new ones
+ * are made and filled from the tile cache in the same layout effect (before paint);
+ * strips that stay are not touched. H2b had one canvas that moved: its shared rows
+ * were copied and the whole canvas (57-90 MB at 400 % and DPR 2) was filled and
+ * committed to the compositor again, a 50-104 ms task each time it moved.
  */
 export const PageView: React.FC<PageViewProps> = ({
   doc,
@@ -141,7 +155,7 @@ export const PageView: React.FC<PageViewProps> = ({
   const canvasW = Math.round(containerW * dpr);
   const canvasH = Math.round(containerH * dpr);
 
-  // Layout effect: a new or moved canvas is filled and redrawn before paint
+  // Layout effect: new strips are filled from the tile cache before paint
   useLayoutEffect(() => {
     const pageEl = pageRef.current;
     // H2b.1: the box shows at the default size; its tiles wait for the real size
@@ -153,11 +167,7 @@ export const PageView: React.FC<PageViewProps> = ({
       rotation: 0,
       width: -1,
       height: -1,
-      canvas: null,
-      ctx: null,
-      coverFirst: 0,
-      coverLast: -1,
-      coverY: 0,
+      strips: new Map(),
       drawn: new Map(),
       tickets: new Map(),
       wanted: new Set(),
@@ -173,76 +183,67 @@ export const PageView: React.FC<PageViewProps> = ({
     const view = `${sessionId}|${doc.docId}|${pageIndex}|${scale}|${dpr}`;
     const prefix = `${view}|${rotation}`;
     const reset = st.prefix !== prefix || st.width !== canvasW || st.height !== canvasH;
+    // Same page and zoom, only turned: the old strips are drawn turned onto the new ones
+    let placeholder: { strips: Map<number, Strip>; rotation: PageRotation; width: number; height: number } | null =
+      null;
     if (reset) {
       // Tiles of the old zoom/rotation are not wanted any more
       for (const ticket of st.tickets.values()) ticket.cancel();
       st.tickets.clear();
       st.drawn.clear();
-    }
-    if (reset || !st.canvas || firstRow < st.coverFirst || lastRow > st.coverLast) {
-      const coverFirst = Math.max(0, firstRow - COVER_PAD_ROWS);
-      const coverLast = Math.min(rows - 1, lastRow + COVER_PAD_ROWS);
-      const coverY = coverFirst * TILE_SIZE;
-      const coverH = Math.min(canvasH, (coverLast + 1) * TILE_SIZE) - coverY;
-      const old = st.canvas;
-      const oldCtx = st.ctx;
-      const shift = st.coverY - coverY;
-
-      if (!reset && old && oldCtx && old.width === canvasW && old.height === coverH) {
-        // Same canvas size: move the shared rows inside the canvas, white elsewhere
-        oldCtx.drawImage(old, 0, shift);
-        oldCtx.fillStyle = '#ffffff';
-        if (shift < 0) oldCtx.fillRect(0, Math.max(0, coverH + shift), canvasW, Math.min(coverH, -shift));
-        else if (shift > 0) oldCtx.fillRect(0, 0, canvasW, Math.min(coverH, shift));
+      if (st.strips.size > 0 && st.view === view && st.width > 0) {
+        placeholder = { strips: st.strips, rotation: st.rotation, width: st.width, height: st.height };
       } else {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvasW;
-        canvas.height = coverH;
-        canvas.style.position = 'absolute';
-        canvas.style.left = '0';
-        canvas.style.display = 'block';
-        const ctx = canvas.getContext('2d', { alpha: false });
-        if (!ctx) return;
-        // A new canvas is black (alpha: false): start from white
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvasW, coverH);
-        if (old && !reset) {
-          ctx.drawImage(old, 0, shift);
-        } else if (old && st.view === view && st.width > 0) {
-          // Same page and zoom, only turned: keep showing the old pixels, turned
-          const turn = (rotation - st.rotation + 360) % 360;
-          drawTurned(ctx, old, st.coverY, st.width, st.height, turn, coverY);
-        }
-        if (old) {
-          old.replaceWith(canvas);
-          // Free the old backing store now, not when the element is collected
-          old.width = 0;
-          old.height = 0;
-        } else {
-          pageEl.appendChild(canvas);
-        }
-        st.canvas = canvas;
-        st.ctx = ctx;
+        for (const strip of st.strips.values()) freeStrip(strip);
       }
-      const style = (st.canvas as HTMLCanvasElement).style;
-      style.top = `${coverY / dpr}px`;
-      style.width = `${containerW}px`;
-      style.height = `${coverH / dpr}px`;
-      // Drawn tiles of rows the canvas no longer covers
-      for (const [key, row] of st.drawn) {
-        if (row < coverFirst || row > coverLast) st.drawn.delete(key);
-      }
-      st.coverFirst = coverFirst;
-      st.coverLast = coverLast;
-      st.coverY = coverY;
+      st.strips = new Map();
       st.view = view;
       st.prefix = prefix;
       st.rotation = rotation;
       st.width = canvasW;
       st.height = canvasH;
     }
-    const ctx = st.ctx;
-    if (!ctx) return;
+
+    // Strips of the rows in the window plus COVER_PAD_ROWS above and below
+    const stripFirst = Math.floor(Math.max(0, firstRow - COVER_PAD_ROWS) / STRIP_ROWS);
+    const stripLast = Math.floor(Math.min(rows - 1, lastRow + COVER_PAD_ROWS) / STRIP_ROWS);
+    for (const [index, strip] of st.strips) {
+      if (index < stripFirst || index > stripLast) {
+        freeStrip(strip);
+        st.strips.delete(index);
+      }
+    }
+    for (const [key, row] of st.drawn) {
+      if (!st.strips.has(Math.floor(row / STRIP_ROWS))) st.drawn.delete(key);
+    }
+    for (let index = stripFirst; index <= stripLast; index++) {
+      if (st.strips.has(index)) continue;
+      const y = index * STRIP_H;
+      const h = Math.min(canvasH, y + STRIP_H) - y;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvasW;
+      canvas.height = h;
+      canvas.style.position = 'absolute';
+      canvas.style.left = '0';
+      canvas.style.top = `${y / dpr}px`;
+      canvas.style.width = `${containerW}px`;
+      canvas.style.height = `${h / dpr}px`;
+      canvas.style.display = 'block';
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) continue;
+      // A new canvas is black (alpha: false): start from white
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvasW, h);
+      if (placeholder) {
+        const turn = (rotation - placeholder.rotation + 360) % 360;
+        for (const [oldIndex, old] of placeholder.strips) {
+          drawTurned(ctx, old.canvas, oldIndex * STRIP_H, placeholder.width, placeholder.height, turn, y);
+        }
+      }
+      pageEl.appendChild(canvas);
+      st.strips.set(index, { canvas, ctx });
+    }
+    if (placeholder) for (const strip of placeholder.strips.values()) freeStrip(strip);
 
     const wanted = st.wanted;
     wanted.clear();
@@ -268,9 +269,12 @@ export const PageView: React.FC<PageViewProps> = ({
         const tileW = Math.min(TILE_SIZE, canvasW - destX);
         const tileH = Math.min(TILE_SIZE, canvasH - destY);
 
+        const strip = st.strips.get(Math.floor(r / STRIP_ROWS));
+        if (!strip) continue;
+        const stripY = Math.floor(r / STRIP_ROWS) * STRIP_H;
         const cached = scheduler.cached(key);
         if (cached) {
-          ctx.drawImage(cached, destX, destY - st.coverY, tileW, tileH);
+          strip.ctx.drawImage(cached, destX, destY - stripY, tileW, tileH);
           st.drawn.set(key, r);
           continue;
         }
@@ -300,9 +304,10 @@ export const PageView: React.FC<PageViewProps> = ({
             onTile: (bitmap) => {
               if (st.tickets.get(key) !== ticket) return;
               st.tickets.delete(key);
-              // The canvas may have moved since the request: draw at the current top
-              if (!st.ctx || r < st.coverFirst || r > st.coverLast) return;
-              st.ctx.drawImage(bitmap, destX, destY - st.coverY, tileW, tileH);
+              // Its strip may have been freed since the request (scrolled away)
+              const target = st.strips.get(Math.floor(r / STRIP_ROWS));
+              if (!target) return;
+              target.ctx.drawImage(bitmap, destX, destY - stripY, tileW, tileH);
               st.drawn.set(key, r);
             },
             onError: () => {
@@ -345,15 +350,10 @@ export const PageView: React.FC<PageViewProps> = ({
       if (!st) return;
       for (const ticket of st.tickets.values()) ticket.cancel();
       st.tickets.clear();
-      // Free the canvas; a remount (React StrictMode in dev) starts from a new one
+      // Free the canvases; a remount (React StrictMode in dev) starts from new ones
       st.drawn.clear();
-      if (st.canvas) {
-        st.canvas.remove();
-        st.canvas.width = 0;
-        st.canvas.height = 0;
-      }
-      st.canvas = null;
-      st.ctx = null;
+      for (const strip of st.strips.values()) freeStrip(strip);
+      st.strips.clear();
       st.prefix = '';
       st.view = '';
     },

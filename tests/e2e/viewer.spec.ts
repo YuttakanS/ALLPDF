@@ -37,7 +37,7 @@ test.describe('Sub-task 1.2: Virtualized Tile Renderer & Viewer', () => {
     expect(firstPageVisibleDuration).toBeLessThan(3500);
 
     // Verify first page canvas rendered
-    const firstCanvas = firstPage.locator('canvas');
+    const firstCanvas = firstPage.locator('canvas').first();
     await expect(firstCanvas).toBeVisible();
 
     const viewerContainer = page.getByTestId('viewer-container');

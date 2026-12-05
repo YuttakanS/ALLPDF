@@ -125,10 +125,15 @@ test.describe('H2b canvas covers only the viewport window', () => {
     await settled(page);
     await getMetrics(page, true);
 
+    // H2b.1: the page is a stack of canvas strips; the set of strips changes as it scrolls
     const canvasTop = () =>
       page
-        .locator('[data-testid="page-container"][data-page-index="0"] canvas')
-        .evaluate((el) => (el as HTMLCanvasElement).style.top);
+        .locator('[data-testid="page-container"][data-page-index="0"]')
+        .evaluate((el) =>
+          Array.from(el.querySelectorAll('canvas'))
+            .map((c) => (c as HTMLCanvasElement).style.top)
+            .join(',')
+        );
     const tops = new Set<string>();
     const STEP = 240;
     const STEPS = 24;
@@ -148,9 +153,8 @@ test.describe('H2b canvas covers only the viewport window', () => {
     expect(tops.size).toBeGreaterThan(4);
     const here = down[STEPS] as Buffer;
 
-    // Up: the canvas moves the other way, so other rows are copied. Without waiting for
-    // the worker the rows come from the canvas and the tile cache in the same frame:
-    // nothing on screen may be white. Then the picture must be the one seen going down.
+    // Up: strips above are made again. Without waiting for the worker their rows come
+    // from the tile cache in the same frame: nothing on screen may be white. Then the picture must be the one seen going down.
     for (let i = STEPS - 1; i >= 1; i--) {
       await scrollTo(page, i * STEP);
       await frames(page);

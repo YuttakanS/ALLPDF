@@ -65,7 +65,7 @@ for (const dpr of [1, 2]) {
         const bytes = doc.make();
         await page.goto('/');
         await openViaInput(page, bytes, 'sizes.pdf');
-        await expect(page.locator('[data-testid="page-container"][data-page-index="0"] canvas')).toBeAttached({
+        await expect(page.locator('[data-testid="page-container"][data-page-index="0"] canvas').first()).toBeAttached({
           timeout: 15_000,
         });
         expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
