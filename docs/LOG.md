@@ -486,3 +486,95 @@ All ranges overlap; no metric is worse beyond run-to-run noise. The 100-page zoo
 
 ### Dependencies Added
 - None.
+
+## Phase 1H / H1a.1: Review follow-ups for H1a (`branch: phase-1h`)
+
+Review of H0.1 + H1a (round 1): pass with conditions, no Critical. The two React-state exceptions, the Escape change and the bundle growth were accepted. Follow-ups:
+
+| # | Follow-up | Done |
+|---|---|---|
+| 1 | LOG: withdraw "the fast open group appears only with a parallel test" | Yes. Corrected in place in the H0 and H0.1 sections: the Reviewer saw the fast group in 1 of 6 solo measurements at `d6ba8ad`; the cause is unknown. No new cause is claimed |
+| 2 | Merge/export/split results from an old session must not reach the new one | Yes. `createViewerCommands` (in `use-viewer-commands.ts`) remembers the session a command started in. If it changed, the command writes no state, busy flag or toast. A merge document opened for the old session is closed; once registered it closes with the old session. Decision: an old export or split result is dropped (not saved or downloaded), because the save picker or a download appearing after the user moved on to another file would be confusing |
+| 3 | Open order: the file chosen last wins | Yes. Opening moved from `App.tsx` to `src/app/state/document-opener.ts` (`DocumentOpener`). Every open takes a ticket; an older open that finishes later is dropped and its document closed in the worker. The loading/error state also follows the latest ticket |
+| 4 | Comment at the guard in `PdfViewer.tsx` | Yes. It explains the two sources of `session` and `tileRenderCount` and why the guard must stay |
+| 5 | Overlapping e2e runs rebuilding `dist-metrics` | Fixed instead of documented: the metrics web server is now `tests/e2e/serve-metrics.mjs`. It takes `dist-metrics.lock` (git-ignored) holding its process id, builds and serves. A second run that starts while the lock is held by a live process stops with "Another test run ... is using dist-metrics"; a stale lock (dead process) is taken over. Tested: two `--project=metrics` runs started 1.5 s apart: the second was refused, the first passed 9/9 |
+
+Tests (`tests/unit/stale-results.test.ts`, 6 tests; every slow step is a promise the test resolves itself, no timers):
+- merge whose document open finishes after a new file was opened;
+- merge whose page sizes arrive after a new file was opened;
+- export and split finishing after a new file was opened (nothing saved or downloaded);
+- open A (slow) then B (fast) → B; open A (fast) then B (slow) → A never shown, B;
+- every case checks that the worker holds only the current session's documents.
+
+All 6 were run against commit `40f36e8` (the behaviour-preserving extraction, before the fix) and failed: the new session's busy flag was cleared by the old merge (×2), export saved and split downloaded the old result, and the open that finished last won (×2). They pass after `880bc7e`.
+
+Deviation from the PLAN file list: the tests are in a new file `stale-results.test.ts` instead of `session-store.test.ts`, and `document-opener.ts` is new. `App.tsx` mirrors the opener state into React state the same way it mirrors the session (see H1a).
+
+## Phase 1H / H1b: Drop zone, password dialog and error messages (`branch: phase-1h`)
+
+### What changed
+- **Error messages** (`src/app/errors/error-messages.ts`): one i18n key per `ErrorCode` in `src/shared/errors.ts`, in Thai and English. TooLarge includes both sizes. The engine's own (technical, English) message is never shown. A failed open shows the localized text in the existing `error-toast` banner.
+- **Drop zone** (`src/app/viewer/DropZone.tsx`): replaces the empty start screen. Highlight while dragging; hint in the current language with the other language underneath (as before); a "choose file" control opens the same file input as the header button.
+- **No browser takeover**: a window listener cancels the default action of any file drop that no drop target handled (header, banners, toolbar), so the browser never opens a dropped file in place of the app. Drop targets (drop zone, viewer merge) call `preventDefault` first and keep working.
+- **One open path**: Open button, drop zone, demo PDF and password dialog all go through `DocumentOpener` and its ticket (H1a.1 #3). A file opened or dropped while the password dialog is open wins: the dialog closes and a password check still running is dropped (its document is closed).
+- **Password dialog** (`src/app/viewer/PasswordDialog.tsx`), loaded with `React.lazy` (own chunk, 2.7 kB, requested only when a protected file is opened): focus in the password field, Enter submits, Escape or Cancel cancels, dialog role with `aria-modal`, `aria-labelledby`, `aria-describedby`, a `<label>` for the field, wrong password shown with `role="alert"` and `aria-invalid`, then the field is cleared and focused for another try. Texts in th/en.
+- **Password handling**: the password exists only in the dialog's input state until submit, then as an argument to `PdfDocument.open` → worker for that one open. It is not stored in the opener, the session store, errors, toasts, logs or `window.__ALLPDF_DEBUG__`. Checked by unit test (opener fields, store state, all console output) and e2e (DOM, localStorage/sessionStorage, browser console).
+- **Worker**: on a missing or wrong password the parsed MuPDF document is now destroyed before the error is returned, so retries do not leave documents in worker memory (small change in `pdf.worker.ts`, outside the PLAN file list).
+
+### Chosen behaviour for drops
+| Dropped on the start screen | Result |
+|---|---|
+| One PDF | Opens (password dialog if protected) |
+| Several files | The first PDF in drop order opens; a notice names it and counts the files not opened ("one file at a time") |
+| No PDF among them | Nothing opens; notice "The dropped file is not a PDF"; current state unchanged |
+| A protected file, then Cancel | Back to the empty start screen, or the document that was open stays |
+| A broken file | Localized error; the document that was open stays |
+
+"PDF" means MIME type `application/pdf` or a `.pdf` extension. Dropping on the open viewer still merges (unchanged; merge errors are H4).
+
+### Tests
+- Unit: `error-messages.test.ts` (4; reads the `ErrorCode` union from the source so a new code without both languages fails), `open-choice.test.ts` (3), `password-flow.test.ts` (5).
+- E2E: `tests/e2e/open-flow.spec.ts` (8, production build). The protected PDF is generated in the test with MuPDF (`createSyntheticPdf({ password })`, RC4-128); no binary fixture, no network.
+- `h0-bugs.metrics.spec.ts`: test b passes; its `test.fail()` line was removed, nothing else changed. c, d, e are still expected failures and still fail with `H0_UNMARKED=1`.
+
+### Bundle (production)
+| Chunk | After H1a (`b8ca27e`) | After H1b |
+|---|---|---|
+| `index` | 302,621 B (93.77 kB gzip) | 310,591 B (96.25 kB gzip) |
+| `PasswordDialog` (lazy) | — | 2,691 B (1.22 kB gzip) |
+| `pdf.worker` | 6,094 B | 6,118 B |
+
+### Performance
+H1b does not touch the render pipeline. Same day, 2 runs each of `pnpm test:perf`: the post-H1a commit `b8ca27e` (built in a temporary copy and served on port 4174) and H1b.
+
+| Metric (100 / 500 pages) | After H1a (`b8ca27e`) | After H1b |
+|---|---|---|
+| Open, first page complete | 280–294 / 254–279 ms | 277–282 / 255–256 ms |
+| Open renders per tile | 8.13 / 7.38–8.13 | 8.13 / 7.38–7.54 |
+| Open long task (file input) | 84–85 / 123–125 ms | 86 / 123–124 ms |
+| Scroll renders per tile | 4.36–4.37 / 4.36–4.43 | 4.40–4.43 / 4.36–4.52 |
+| Scroll queue drain | 811–826 / 827–828 ms | 826–828 / 827 ms |
+| Zoom renders per tile | 3.95–4.25 / 3.91–4.26 | 4.20–4.50 / 4.37–4.40 |
+| Zoom queue drain | 1,309–1,464 / 1,255–1,510 ms | 1,511–1,634 / 1,465–1,494 ms |
+| Long tasks during scroll / zoom | 0 / 0 | 0 / 0 |
+| DPR 2 at 400%: renders per tile, drain | 2.79–2.90, 4.6–4.9 s | 2.44–2.67, 3.9–4.4 s |
+| Canvas at 400% (DPR 1 / DPR 2) | 31.4 / 124.5 MB | 31.4 / 124.5 MB |
+
+Zoom renders per tile are slightly higher in these 2 runs (ranges touch at 4.2–4.3). With 5 runs after H1a the same metric ranged 3.72–4.42, so 2 runs cannot separate this from noise; the H1b code paths do not run during zoom.
+
+Note on the comparison setup: running `pnpm` inside a temporary copy whose `node_modules` is a junction to the project re-points the project's package links to the copy (pnpm re-links before running). It happened once here; `pnpm install --frozen-lockfile --offline` in the project restored the links, no files were lost and the lockfile did not change. The comparison build was then made with `node node_modules/vite/bin/vite.js` (no pnpm) and the junction was removed with `rmdir` before deleting the copy. It may also be what happened in the `node_modules` incident reported in H1a (not proven).
+
+### Test Verification Results
+- `pnpm check`: pass, 16 files / 70 tests.
+- `pnpm build` and `pnpm build --mode staging`: pass; no metrics markers in either output.
+- `pnpm test:e2e` ×4: 27 passed each round, 0 failed (chromium 18, metrics 9). The 4th round ran after `node_modules` was re-linked.
+- `pnpm test:perf` ×2: 3 passed each time.
+- Existing e2e specs: no assertion changed; only test b's `test.fail()` line was removed.
+
+### Not checked
+- A real drag from the desktop (tests dispatch synthetic drag events; a synthetic drop never triggers the browser's own navigation, so the tests check that the drop's default action is cancelled).
+- Other browsers, screen readers, touch devices.
+- AES-encrypted and owner-password-only PDFs from other producers (the generated test file uses RC4-128 with a user password).
+
+### Dependencies Added
+- None.
