@@ -2,10 +2,13 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { PdfDocument, WorkerClient } from '../../src/engine';
 import { SessionStore, initialViewerState } from '../../src/app/state/session-store';
 import {
+  findLayoutAt,
+  findLayoutRange,
   selectActivePageCount,
   selectActivePages,
   selectCanUndo,
   selectPageLayouts,
+  type PageLayout,
 } from '../../src/app/state/selectors';
 import { getActiveDocCount } from '../../src/workers/pdf.worker';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
@@ -183,5 +186,49 @@ describe('H1a: SessionStore', () => {
     expect(doc.isClosed).toBe(true);
     expect(store.session).toBeNull();
     expect(store.getState().docs.size).toBe(0);
+  });
+});
+
+describe('H2a: binary search over page layouts', () => {
+  // Mixed page heights with 16 px gaps, like the viewer's layout
+  function layouts(count: number): PageLayout[] {
+    let top = 0;
+    return Array.from({ length: count }, (_, index) => {
+      const height = 300 + ((index * 37) % 500);
+      const layout = { index, top, height, width: 600 } as PageLayout;
+      top += height + 16;
+      return layout;
+    });
+  }
+  const linearAt = (ls: PageLayout[], y: number) => ls.find((l) => y >= l.top && y <= l.top + l.height);
+  const linearRange = (ls: PageLayout[], top: number, bottom: number) => {
+    const inside = ls.filter((l) => l.top + l.height >= top && l.top <= bottom).map((l) => l.index);
+    return inside.length ? [inside[0]!, inside[inside.length - 1]! + 1] : null;
+  };
+
+  it('finds the same page as a linear search, gaps and edges included', () => {
+    for (const count of [0, 1, 2, 7, 500]) {
+      const ls = layouts(count);
+      const end = ls.length ? ls[ls.length - 1]!.top + ls[ls.length - 1]!.height : 0;
+      for (let y = -20; y <= end + 20; y += 7) expect(findLayoutAt(ls, y)).toBe(linearAt(ls, y));
+      for (const l of ls.slice(0, 20)) {
+        expect(findLayoutAt(ls, l.top)).toBe(l);
+        expect(findLayoutAt(ls, l.top + l.height)).toBe(l);
+        expect(findLayoutAt(ls, l.top + l.height + 8)).toBeUndefined(); // in the gap
+      }
+    }
+  });
+
+  it('finds the same range of pages in a window as a linear filter', () => {
+    const ls = layouts(500);
+    for (let top = -100; top < 30_000; top += 613) {
+      for (const size of [0, 1, 400, 2500]) {
+        const [start, end] = findLayoutRange(ls, top, top + size);
+        const expected = linearRange(ls, top, top + size);
+        if (expected) expect([start, end]).toEqual(expected);
+        else expect(end - start).toBe(0);
+      }
+    }
+    expect(findLayoutRange([], 0, 100)).toEqual([0, 0]);
   });
 });

@@ -111,7 +111,45 @@ export function selectIsMobile(state: ViewerState): boolean {
   return state.viewportWidth <= MOBILE_MAX_WIDTH;
 }
 
-/** Page whose box contains the viewport centre, or undefined. */
+/**
+ * Page whose box contains `y` (the viewport centre), or undefined when `y` is in a gap
+ * or outside the document. Phase 1H / H2a: binary search; layouts are sorted by `top`
+ * and do not overlap.
+ */
 export function findLayoutAt(layouts: PageLayout[], y: number): PageLayout | undefined {
-  return layouts.find((l) => y >= l.top && y <= l.top + l.height);
+  let lo = 0;
+  let hi = layouts.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const l = layouts[mid]!;
+    if (y < l.top) hi = mid - 1;
+    else if (y > l.top + l.height) lo = mid + 1;
+    else return l;
+  }
+  return undefined;
+}
+
+/**
+ * Phase 1H / H2a: index range [start, end) of the pages that overlap [top, bottom]
+ * (a page touching an edge counts), found by binary search.
+ */
+export function findLayoutRange(layouts: PageLayout[], top: number, bottom: number): [number, number] {
+  // First page whose bottom edge is at or below `top`
+  let lo = 0;
+  let hi = layouts.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const l = layouts[mid]!;
+    if (l.top + l.height < top) lo = mid + 1;
+    else hi = mid;
+  }
+  const start = lo;
+  // First page that starts below `bottom`
+  hi = layouts.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (layouts[mid]!.top <= bottom) lo = mid + 1;
+    else hi = mid;
+  }
+  return [start, lo];
 }

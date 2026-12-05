@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { countRender } from '../state/render-counters';
-import { selectPageLayouts, selectTotalHeight } from '../state/selectors';
+import { findLayoutRange, selectPageLayouts, selectTotalHeight } from '../state/selectors';
 import { useSessionSelector, useSessionStore } from '../state/session-store';
 import { VIEWPORT_MARGIN } from './constants';
 import { PageView } from './PageView';
@@ -49,19 +49,35 @@ export const ViewerViewport = memo(function ViewerViewport() {
     return () => ro.disconnect();
   }, [store]);
 
+  // Phase 1H / H2a: scroll positions reach the store at most once per frame. A passive
+  // native listener (no React synthetic event) only schedules the frame; nothing is
+  // allocated per scroll event.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      store.handleScroll(el.scrollTop, el.clientHeight);
+    };
+    const onScroll = () => {
+      if (frame === 0) frame = requestAnimationFrame(flush);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      if (frame !== 0) cancelAnimationFrame(frame);
+    };
+  }, [store, session]);
+
   // Viewport bounds including a 1-viewport margin buffer
   const marginPx = viewportHeight * VIEWPORT_MARGIN;
   const bufferTop = Math.max(0, scrollTop - marginPx);
   const bufferBottom = scrollTop + viewportHeight + marginPx;
 
-  const visiblePages = useMemo(
-    () =>
-      pageLayouts.filter((layout) => {
-        const pageBottom = layout.top + layout.height;
-        return pageBottom >= bufferTop && layout.top <= bufferBottom;
-      }),
-    [pageLayouts, bufferTop, bufferBottom]
-  );
+  // Pages in the window, by binary search over the sorted layouts
+  const [firstPage, endPage] = findLayoutRange(pageLayouts, bufferTop, bufferBottom);
+  const visiblePages = useMemo(() => pageLayouts.slice(firstPage, endPage), [pageLayouts, firstPage, endPage]);
 
   // Touch pinch-to-zoom
   const touchDistanceRef = useRef<number | null>(null);
@@ -91,7 +107,7 @@ export const ViewerViewport = memo(function ViewerViewport() {
     <main
       ref={setContainer}
       data-testid="viewer-container"
-      onScroll={(e) => store.handleScroll(e.currentTarget.scrollTop, e.currentTarget.clientHeight)}
+
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={() => {
