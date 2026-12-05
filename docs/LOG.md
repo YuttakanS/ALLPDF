@@ -354,7 +354,7 @@ Setup: headless Chromium 1.64.1 (Playwright), 1280×720 viewport, DPR 1 unless n
 | File size | 1.81 MB | 2.63 MB | — |
 | Open, slow group (5 of 5 runs here): first tile / first page fully drawn | 169 (165–181) / 303 ms (289–323) | 180 (162–194) / 318 ms (287–343) | page ≤ 2,000 ms |
 | Open, slow group: renders per tile (max for one tile) | **8.04** (8.00–8.13), up to 19× | **8.08** (7.96–8.08), up to 19× | ≤ 1.1 |
-| Open, fast group (0 of 5 runs here; seen only in H0 runs with the DPR 2 test running in parallel) | ~114 ms, 1.67 renders per tile | ~115–125 ms, 1.33–2.04 renders per tile | — |
+| Open, fast group (0 of 5 runs here; also seen with one worker, see note below; corrected in H1a.1) | ~114 ms, 1.67 renders per tile | ~115–125 ms, 1.33–2.04 renders per tile | — |
 | Renders per tile, scroll top→bottom (20 steps, 100 ms apart) | **4.08** (4.04–4.16), 2,389 renders / 585 tiles | **4.13** (4.04–4.20), 2,418 / 585 | ≤ 1.1 |
 | Renders per tile, zoom 100→400% (20 clicks) | **3.81** (3.36–4.24), 2,576 / 676, one tile up to 32× (28–38) | **3.88** (3.75–4.14), 2,626 / 676, up to 35× | ≤ 1.1 |
 | Worker queue peak (main-thread pending requests): open / scroll / zoom | 50 / 90 / 133 | 50 / 99 / 138 | — |
@@ -370,7 +370,7 @@ Setup: headless Chromium 1.64.1 (Playwright), 1280×720 viewport, DPR 1 unless n
 DPR 2, 100 pages, zoom to 400% (5 runs): page canvas backing store **124.1 MB** for one page canvas; renders per tile 3.00 (2.64–3.33), 7,726 renders / 2,573 tiles, one tile up to 61× (47–71); queue peak 892; queue empty after 5.5 s (4.8–6.2); 0 long tasks during zoom; first page fully drawn 1,190 ms (577–1,256).
 
 Notes on the numbers:
-- Open is bimodal. Run alone (`pnpm test:perf`), all 10 open measurements (5 runs × 2 sizes) fell in the slow group. The fast group appeared only in H0 runs where the DPR 2 test ran in a second worker at the same time. File size has no effect: 100 and 500 pages give the same numbers. Why the fast group is faster is not proven; likely several tiles finish within one React batch, so fewer re-request rounds happen.
+- Open is bimodal. Run alone (`pnpm test:perf`), all 10 open measurements (5 runs × 2 sizes) here fell in the slow group. *Corrected in H1a.1:* the earlier claim that the fast group appears only when another test runs in parallel is withdrawn. The Reviewer ran `perf --workers=1` alone at `d6ba8ad` and got the fast group in 1 of 6 measurements (500 pages: first page complete 102 ms, 2.13 renders per tile). The cause of the fast group is unknown. File size has no effect: 100 and 500 pages give the same numbers.
 - The open long task contains the file `<input>` change event and grows with file size (89 ms for 1.8 MB, 129 ms for 2.6 MB). Part of it is probably Playwright's `setInputFiles` building the file inside the page, but this is not proven, so it counts against the target: **not met**.
 - "Renders per tile" = worker tile renders ÷ distinct tile keys in that phase. It covers every tile the viewer requested (visible area ± 1 viewport buffer).
 - Synthetic pages are light (1 ms per tile). Real scanned or vector-heavy PDFs will render much slower per tile, so the 4–8× duplicate renders will cost proportionally more there.
@@ -403,7 +403,7 @@ Review of H0 (round 1): pass with conditions, no Critical. All 7 follow-ups from
 
 | # | Follow-up | Done |
 |---|---|---|
-| 1 | Baseline table: open row shows both groups with their renders per tile, no overall median | Yes. Re-measured 5 runs with `pnpm test:perf`; all 10 open measurements were in the slow group (~290–345 ms, ~8 renders per tile). The fast group appeared only in H0 runs with a parallel test; shown in its own row |
+| 1 | Baseline table: open row shows both groups with their renders per tile, no overall median | Yes. Re-measured 5 runs with `pnpm test:perf`; all 10 open measurements were in the slow group (~290–345 ms, ~8 renders per tile). The fast group is shown in its own row (H1a.1: it also occurs with one worker, cause unknown) |
 | 2 | Long-task row includes the open task (89 / 129 ms) and says "not met" | Yes |
 | 3 | Tile cache row: "not measured in bytes" | Yes |
 | 4 | `vite.config.ts`: counters only for `command === 'serve' \|\| mode === 'metrics'` | Yes. `pnpm build --mode staging` output has 0 metrics markers; production `pdf.worker` chunk still 6,094 B |
@@ -413,7 +413,7 @@ Review of H0 (round 1): pass with conditions, no Critical. All 7 follow-ups from
 
 Corrected table: see "Phase 1H / H0 → Performance baseline" above (replaced in place).
 
-Finding while re-measuring: with one worker, open time is no longer bimodal on this machine. The fast group in H0 was linked to a second test running at the same time, which changes timing. H2 should still remove the cause (duplicate renders), not rely on this.
+Finding while re-measuring: in these 5 runs with one worker, all open measurements were in the slow group. *Corrected in H1a.1:* this does not show that the fast group needs a parallel test; the Reviewer saw it in 1 of 6 solo measurements. Its cause is unknown. H2 should remove duplicate renders and then check that open is no longer bimodal.
 
 ### Test Verification Results
 - `pnpm check`: pass, 11 files / 47 tests.

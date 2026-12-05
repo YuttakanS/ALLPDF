@@ -46,8 +46,9 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command:
-        'pnpm build:metrics && pnpm exec vite preview --outDir dist-metrics --port 4174 --strictPort --host 127.0.0.1',
+      // Builds dist-metrics and serves it; refuses to start while another run holds
+      // dist-metrics.lock, so overlapping runs cannot rebuild the bundle under each other.
+      command: 'node tests/e2e/serve-metrics.mjs',
       port: 4174,
       timeout: 180_000,
       reuseExistingServer: !process.env.CI,
