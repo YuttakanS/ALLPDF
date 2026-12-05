@@ -1,4 +1,6 @@
-export { PdfViewer, type PdfViewerProps } from './PdfViewer';
+export { PdfViewer } from './PdfViewer';
+export { Toolbar, type ToolbarProps } from './Toolbar';
+export { ViewerViewport } from './ViewerViewport';
 export { PageView, type PageViewProps } from './PageView';
 export { ThumbnailSidebar, type ThumbnailSidebarProps } from './ThumbnailSidebar';
 export { TileCache, type TileCacheEntry } from './tile-cache';

@@ -1,13 +1,43 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { PdfDocument } from '../engine';
 import { I18nProvider } from './i18n';
+import { SessionStore, SessionStoreContext } from './state/session-store';
 import { PdfViewer } from './viewer';
 
 export const AppContent: React.FC = () => {
   const [isIsolated, setIsIsolated] = useState<boolean>(false);
-  const [doc, setDoc] = useState<PdfDocument | null>(null);
+  const [store] = useState(() => new SessionStore());
+  const session = useSyncExternalStore(store.subscribe, () => store.getState().session);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // H1a step (b): same behaviour as before the store: a second file is opened in the
+  // worker but the viewer keeps the first one (bug a/f, fixed in the next step).
+  const openDocument = useCallback(
+    (pdf: PdfDocument, name: string | null) => {
+      if (store.session) return;
+      void store.openSession(pdf, name);
+    },
+    [store]
+  );
+
+  const loadSynthetic = useCallback(
+    async (pageCount: number) => {
+      setIsLoading(true);
+      setErrorMsg(null);
+      try {
+        const { createSyntheticPdf } = await import('../../tests/helpers/synthetic-pdf');
+        const buffer = createSyntheticPdf({ pageCount, width: 612, height: 792 });
+        const pdf = await PdfDocument.open(buffer);
+        openDocument(pdf, null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [openDocument]
+  );
 
   useEffect(() => {
     setIsIsolated(window.crossOriginIsolated === true);
@@ -21,22 +51,7 @@ export const AppContent: React.FC = () => {
         loadSynthetic(count);
       }
     }
-  }, []);
-
-  const loadSynthetic = async (pageCount: number) => {
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      const { createSyntheticPdf } = await import('../../tests/helpers/synthetic-pdf');
-      const buffer = createSyntheticPdf({ pageCount, width: 612, height: 792 });
-      const pdf = await PdfDocument.open(buffer);
-      setDoc(pdf);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  }, [loadSynthetic]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -47,7 +62,7 @@ export const AppContent: React.FC = () => {
     try {
       const buffer = await file.arrayBuffer();
       const pdf = await PdfDocument.open(buffer);
-      setDoc(pdf);
+      openDocument(pdf, null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -156,8 +171,10 @@ export const AppContent: React.FC = () => {
       )}
 
       <main style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-        {doc ? (
-          <PdfViewer doc={doc} />
+        {session ? (
+          <SessionStoreContext.Provider value={store}>
+            <PdfViewer key={session.id} />
+          </SessionStoreContext.Provider>
         ) : (
           <div
             style={{

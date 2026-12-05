@@ -11,7 +11,6 @@ test('H1a: toolbar and sidebar re-render only when the current page changes duri
   page,
 }) => {
   test.setTimeout(120_000);
-  test.fail(true, 'Before the H1a refactor the toolbar and sidebar re-render on every scroll event');
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles({
     name: 'scroll.pdf',

@@ -447,7 +447,10 @@ export class SessionStore {
   }
 
   setSelection(ids: Iterable<string>): void {
-    this.setState({ selectedPageIds: new Set(ids) });
+    const next = new Set(ids);
+    const prev = this.state.selectedPageIds;
+    if (next.size === prev.size && [...next].every((id) => prev.has(id))) return;
+    this.setState({ selectedPageIds: next });
   }
 
   /** Selected pages, or the current page when nothing is selected. */

@@ -1,35 +1,30 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PdfDocument } from '../../engine';
-import type { PageEntry, PageListModel } from '../../engine/page-model';
+import type { PageEntry } from '../../engine/page-model';
 import { useI18n } from '../i18n';
 import { countRender } from '../state/render-counters';
+import { selectActivePageIds, selectActivePages, selectDocumentIds } from '../state/selectors';
+import { useSessionSelector, useSessionStore } from '../state/session-store';
+import { useViewerCommands } from '../state/use-viewer-commands';
 
 export const THUMBNAIL_ITEM_HEIGHT = 170;
 export const THUMBNAIL_WIDTH = 120;
 export const THUMBNAIL_HEIGHT = 140;
 
-export interface DocumentMeta {
-  name: string;
-  pageCount: number;
-}
+export type { DocumentMeta } from '../state/session-store';
 
+/**
+ * Phase 1H / H1a: the sidebar reads the session from the store and subscribes only
+ * to the slices it shows (pages, documents, current page, selection).
+ */
 export interface ThumbnailSidebarProps {
-  doc: PdfDocument;
-  docs?: Map<string, PdfDocument>;
-  docMetaMap?: Record<string, DocumentMeta>;
-  pageModel: PageListModel;
-  currentPageId: string | null;
-  selectedPageIds: Set<string>;
-  onSelectPage: (pageId: string) => void;
-  onToggleSelect: (pageId: string, isShift: boolean, isCtrl: boolean) => void;
-  onRemoveDoc?: (docId: string) => void;
+  /** Called after a thumbnail is clicked; defaults to scrolling the viewer to that page. */
+  onSelectPage?: (pageId: string) => void;
   isOpen?: boolean;
 }
-
-const thumbnailCache = new Map<string, ImageBitmap>();
-
 interface ThumbnailItemProps {
   doc: PdfDocument;
+  thumbnailCache: Map<string, ImageBitmap>;
   entry: PageEntry;
   displayIndex: number;
   isActive: boolean;
@@ -42,6 +37,7 @@ interface ThumbnailItemProps {
 
 const ThumbnailItem: React.FC<ThumbnailItemProps> = ({
   doc,
+  thumbnailCache,
   entry,
   displayIndex,
   isActive,
@@ -113,7 +109,7 @@ const ThumbnailItem: React.FC<ThumbnailItemProps> = ({
     return () => {
       isSubscribed = false;
     };
-  }, [doc, entry.sourceDocId, entry.sourcePageIndex]);
+  }, [doc, thumbnailCache, entry.sourceDocId, entry.sourcePageIndex]);
 
   return (
     <div
@@ -190,29 +186,39 @@ const ThumbnailItem: React.FC<ThumbnailItemProps> = ({
   );
 };
 
-export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
-  doc,
-  docs,
-  docMetaMap,
-  pageModel,
-  currentPageId,
-  selectedPageIds,
-  onSelectPage,
-  onToggleSelect,
-  onRemoveDoc,
+export const ThumbnailSidebar = memo(function ThumbnailSidebar({
+  onSelectPage: onSelectPageProp,
   isOpen = true,
-}) => {
+}: ThumbnailSidebarProps) {
   if (__ALLPDF_METRICS__) countRender('sidebar');
   const { t } = useI18n();
+  const store = useSessionStore();
+  const commands = useViewerCommands();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(800);
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
-  // Filter out active pages of collapsed documents
-  const allActivePages = pageModel.getActivePages();
-  const visibleActivePages = allActivePages.filter((p) => !pageModel.isDocCollapsed(p.sourceDocId));
-  const docIds = pageModel.getDocumentIds();
+  const session = useSessionSelector((s) => s.session);
+  const docs = useSessionSelector((s) => s.docs);
+  const docMetaMap = useSessionSelector((s) => s.docMeta);
+  const currentPageId = useSessionSelector((s) => s.currentPageId);
+  const selectedPageIds = useSessionSelector((s) => s.selectedPageIds);
+  const allActivePages = useSessionSelector(selectActivePages);
+  const docIds = useSessionSelector(selectDocumentIds);
+  const modelVersion = useSessionSelector((s) => s.modelVersion);
+  const pageModel = session?.pageModel;
+
+  // Filter out active pages of collapsed documents (collapse bumps modelVersion)
+  const visibleActivePages = useMemo(
+    () => (pageModel ? allActivePages.filter((p) => !pageModel.isDocCollapsed(p.sourceDocId)) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- modelVersion tracks collapse state
+    [allActivePages, pageModel, modelVersion]
+  );
+
+  const onToggleSelect = (pageId: string, isShift: boolean, isCtrl: boolean) =>
+    store.toggleSelect(pageId, isShift, isCtrl, selectActivePageIds(store.getState()));
+  const onSelectPage = onSelectPageProp ?? ((pageId: string) => store.scrollToPageId(pageId));
 
   useEffect(() => {
     const container = containerRef.current;
@@ -251,11 +257,11 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
     if (!sourceId || sourceId === targetId) return;
 
     const pagesToMove = selectedPageIds.has(sourceId) ? Array.from(selectedPageIds) : [sourceId];
-    pageModel.movePages(pagesToMove, targetId, 'before');
+    pageModel?.movePages(pagesToMove, targetId, 'before');
     setDraggedId(null);
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || !session || !pageModel) return null;
 
   const totalHeight = visibleActivePages.length * THUMBNAIL_ITEM_HEIGHT;
 
@@ -302,7 +308,8 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
           {t('sidebar.activeDocs', { count: docIds.length })}
         </div>
         {docIds.map((dId) => {
-          const meta = docMetaMap?.[dId] || { name: t('sidebar.primaryDoc'), pageCount: 0 };
+          const meta = docMetaMap[dId];
+          const name = meta?.name ?? t('sidebar.primaryDoc');
           const isCollapsed = pageModel.isDocCollapsed(dId);
           return (
             <div
@@ -321,7 +328,7 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
               }}
             >
               <span
-                title={meta.name}
+                title={name}
                 style={{
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -330,7 +337,7 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
                   fontWeight: 500,
                 }}
               >
-                {meta.name}
+                {name}
               </span>
               <div style={{ display: 'flex', gap: '2px' }}>
                 <button
@@ -350,9 +357,7 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
                 </button>
                 <button
                   data-testid={`remove-doc-${dId}`}
-                  onClick={() =>
-                    onRemoveDoc ? onRemoveDoc(dId) : pageModel.removeDocument(dId)
-                  }
+                  onClick={() => commands.removeDocument(dId)}
                   title={t('sidebar.removeDoc')}
                   style={{
                     background: 'none',
@@ -384,7 +389,7 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
       >
         <div style={{ height: `${totalHeight}px`, position: 'relative', width: '100%' }}>
           {visibleItems.map(({ entry, displayIndex }) => {
-            const itemDoc = (docs && docs.get(entry.sourceDocId)) || doc;
+            const itemDoc = docs.get(entry.sourceDocId) || session.primaryDoc;
             return (
               <div
                 key={entry.id}
@@ -397,6 +402,7 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
               >
                 <ThumbnailItem
                   doc={itemDoc}
+                  thumbnailCache={session.thumbnailCache}
                   entry={entry}
                   displayIndex={displayIndex}
                   isActive={entry.id === currentPageId}
@@ -416,4 +422,4 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({
       </div>
     </aside>
   );
-};
+});
