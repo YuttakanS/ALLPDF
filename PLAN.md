@@ -84,6 +84,7 @@ flowchart TB
 - Dependency ใหม่: ต้องระบุเหตุผล, ขนาด, license (ต้องเข้ากับ AGPL-3.0; font ต้องเป็น OFL) ใน `docs/LOG.md`
 - ข้อความ UI ทุกคำผ่าน i18n ครบทั้ง `th.ts` และ `en.ts`
 - Test corpus: synthetic หรือ public domain เท่านั้น ห้ามเอกสารส่วนตัว
+- ขนาดหน้าใน test: การเทียบภาพและการวัด render ต่อ tile ต้องมีหน้า A4 แนวตั้ง (ขนาดที่ผู้ใช้ไทยใช้มากที่สุด), A4 แนวนอน และเอกสารปนขนาด ไม่ใช้ Letter อย่างเดียว (บทเรียนจาก H2a: บั๊กภาพของหน้าที่ไม่ใช่ Letter หลุดทั้ง test และ review เพราะไฟล์ทดสอบเป็น Letter ทั้งหมด)
 
 **เป้า performance รวม (ค่าเสนอ)**
 
@@ -172,6 +173,10 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - H2b = งานข้อ 2, 3, 4, 5, 6 และเกณฑ์ที่เหลือทั้งหมดของ H2 (คิว worker ว่างใน 1 วินาที, หน้าหมุนไม่มีพื้นที่ขาว, backing store ≤ 256 MB)
   - เกณฑ์เพิ่มของ H2b: test d ถอด `test.fail()` แล้วผ่าน และมี pixel test ของหน้าหมุน 90/180/270 ที่ซูม 400% (ไม่มีพื้นที่ขาว และภาพตรงกับการหมุนภาพของหน้า 0° ที่ zoom เดียวกัน); เปิดไฟล์ 500 หน้าส่งคำขอขนาดหน้า 1 ครั้ง (ตอนนี้ 500 ครั้ง); คำขอที่ generation เก่าถูกทิ้งก่อน render (unit test ของ `request-queue.ts`: ลำดับ priority, ทิ้งของเก่า, ไม่อดอยาก thumbnail ตลอดไป); `destroy()` ถูกเรียกกับ `Pixmap`/`Page` ทุกเส้นทางรวมถึงตอน error (unit test นับการเรียก); render ต่อ tile ยัง ≤ 1.1 ทุกกรณีรวม 500 หน้าใน e2e; long task ตอนเปิดที่ throttle 6× วัดซ้ำและบันทึก; ภาพหลัง H2b เทียบกับก่อน H2b ที่หน้าไม่หมุนต้องไม่ต่าง; test e ยังเป็น expected-failure
   - Performance H2b: ADR-002 ส่วนที่ 2 มีตารางก่อน/หลัง (ก่อน = commit ก่อนเริ่ม H2b): เวลาคิวว่างหลัง scroll เร็วหน้า 1→500, backing store ที่ 400% DPR 1 และ 2, heap ของ worker ก่อน/หลัง render 500 tile (ยืนยันผลของ `destroy()`), เวลาหน้าแรกครบ, จำนวนข้อความ main↔worker ตอนเปิด 500 หน้า
+- ผล H2b (review รอบ 1, 2026-12-05, push ถึง 3c48a05): ผ่านแบบมีเงื่อนไข ไม่มี Critical — บั๊ก d แก้แล้ว (หน้าหมุนที่ 400% ไม่มีพื้นที่ขาว); ภาพตรงกับภาพอ้างอิงที่ Reviewer ประกอบจาก MuPDF ใน Node ทุกพิกเซลใน ~60 สถานะ (DPR 1 และ 2); ข้อความ main→worker ตอนเปิด 500 หน้า 526 → 27; heap ของ worker หลัง 507 tile คงที่ 23 MB (เดิม 23 → 58 MB); canvas ที่ 400% DPR 2 118 → 57 MB (ขอบหน้า 237 → 90 MB); คิวว่างหลัง scroll เร็ว 22–24 ms
+  - **พบว่า H2a (commit `becf4f7`) ทำให้ภาพของหน้าที่ไม่ใช่ Letter ผิดตอนเปิดไฟล์** (A4, A5, Legal, A3, แนวนอน: tile ขอบยืดหรือมีแถบขาว) เพราะ cache key ไม่มีขนาดหน้า; H2b แก้แล้วด้วยการใส่ขนาดหน้าใน key; review รอบ 1 ของ H2a ไม่พบเพราะไฟล์เทียบภาพเป็น Letter ทั้งหมด
+  - เกณฑ์ที่ **ยังไม่ผ่าน** และย้ายไป H2b.1: render ต่อ tile ≤ 1.1 ผ่านเฉพาะ Letter (A4 100 หน้า 1.16, A4 500 หน้า 1.30, A5 1.14, แนวนอน 1.12); long task ตอน scroll ที่ 400% DPR 2 (8–10 ครั้งต่อทิศ สูงสุด 65–68 ms; ก่อน H2b 2 ครั้ง)
+  - Long task ตอนเปิดที่ throttle 6×: Builder พบ 50–59 ms บางรอบ, Reviewer ไม่พบ (0 ทั้งสองฝั่ง) — เป็น React render แรกของ viewer ไม่ใช่งานของ worker; ย้ายไป H3 พร้อม frame style/layout ~230–250 ms ที่ 6×
 - งาน:
   1. Tile request manager: หนึ่งคำขอต่อ tile key, ไม่ขอซ้ำเมื่อ component render ใหม่, ผลลัพธ์เข้า cache แล้วค่อยวาด
   2. Worker: priority queue (tile ในจอ > tile ขอบ > thumbnail) และทิ้งคำขอที่ generation เก่ากว่าปัจจุบันก่อน render
@@ -196,8 +201,30 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - เกณฑ์เสร็จ: e2e — F1 เปิดแล้ว F1 ปิด, `?` เปิดแล้ว `?` ปิด, Delete ขณะ Help เปิดจำนวนหน้าไม่เปลี่ยน; unit test — worker ตอบ error ครั้งแรกแล้วสำเร็จครั้งที่สอง tile ถูกวาดโดยไม่ต้อง scroll, error ทุกครั้งหยุดหลังครบจำนวน retry, คำขอที่ไม่ตอบถูกปล่อยช่องหลัง timeout; ทุก test ใหม่ล้มกับโค้ดก่อนแก้ (ระบุในรายงานว่าลองแล้ว); render ต่อ tile ยัง 1.00 ในกรณีปกติ
 - Performance: retry และ timeout ไม่สร้าง timer ต่อ tile ที่ไม่อยู่ในคิว; ไม่เพิ่ม render ในกรณีปกติ
 
+### H2b.1 เก็บข้อพบจาก review ของ H2b และแก้ CI ที่ล้ม (งานแยก ทำก่อน H3 + H4)
+- ที่มา: REVIEW.md ของ H2a.1 + H2b รอบ 1 (ข้อ S1–S5 และ N1–N3) และ CI run 47505245147 ที่ 3c48a05 ซึ่ง **ล้ม**: `tests/e2e/viewer.spec.ts:75` พบ long task เกิน 50 ms 1 งานระหว่าง scroll เอกสาร 100 หน้าที่ 100% DPR 1 ล้มครบ 3 ครั้ง (รวม retry 2) บน Ubuntu; ที่ a8822ea CI ผ่าน; test อื่น 49 ตัวผ่าน
+- งาน:
+  0. (CI) ทำซ้ำ long task ของ `viewer.spec.ts:75` ในเครื่องด้วยการหน่วง CPU หรือจำกัดคอร์ แล้วระบุด้วย trace ว่าเป็นงานส่วนใด (คาดว่าเกี่ยวกับการขยับ canvas ของข้อ 4 แต่ต้องวัด ไม่เดา) แก้ที่สาเหตุ ห้ามผ่อน assertion หรือเพิ่ม retry; ให้ข้อความตอน test ล้มแสดงระยะเวลาและเวลาเริ่มของ long task ทุกงาน เพื่อให้ log ของ CI ใช้วินิจฉัยได้
+  1. (S1) ไม่ส่งคำขอ tile ของหน้าที่ยังไม่รู้ขนาดจริง (`src/app/state/selectors.ts:21` ใช้ขนาดตั้งต้น 612×792, `src/app/viewer/PageView.tsx:273`, `src/app/state/session-store.ts:277`) — กล่องของหน้ายังแสดงตามขนาดตั้งต้นได้ แต่คำขอ tile เริ่มเมื่อมีขนาดจริงของหน้านั้น; ตัวนับ render ต่อ tile ต้องนับจาก tile ที่ต้องการจริง (หน้า, ตำแหน่ง tile, zoom, DPR, rotation) ไม่ใช่ key ของ worker ที่มีขนาด tile ปน
+  2. (S2) e2e กันถอยของภาพสำหรับหน้าที่ไม่ใช่ Letter: A4 แนวตั้ง, A4 แนวนอน, A5 และเอกสารปนขนาด (รวมหน้าที่มี `/Rotate`) เปิดที่ 100% DPR 1 และ 2 แล้วเทียบ canvas กับภาพอ้างอิงที่ประกอบจาก tile ของ MuPDF ใน Node (ต้องตรงทุกพิกเซล)
+  3. (S3) เกณฑ์เทียบภาพหน้าหมุน (`tests/e2e/rotation.metrics.spec.ts:23-30`) เพิ่มเกณฑ์ต่อบล็อก 256×256: ค่าเฉลี่ยที่ต่างของแต่ละบล็อก ≤ 3 (ภาพถูกได้สูงสุด 1.7; tile ผิดที่ได้ 27) พร้อม test ของตัวเทียบเองที่ยืนยันว่า tile เดียวที่ผิดที่ถูกจับ
+  4. (S4) long task ตอน scroll ที่ 400% DPR 2: วัดหาสาเหตุก่อน (Reviewer วัดการคัดลอก canvas ทับตัวเองได้ 11 ms จึงยังไม่ใช่สาเหตุทั้งหมด) แล้วแก้ ทางที่แนะนำคือแบ่งหน้าเป็นแถบ canvas ตามแถว tile สร้างและทิ้งเมื่อช่วงที่มองเห็นเลื่อน วาด tile จาก cache ลงแถบใหม่ ไม่คัดลอกพิกเซล (`PageView.tsx:189`, `COVER_PAD_ROWS`)
+  5. (S5) หน้าที่กว้างกว่าช่องแสดงเลื่อนไปดูด้านซ้ายไม่ได้ (`src/app/viewer/ViewerViewport.tsx:132` `left: 50%` + `translateX(-50%)`; ที่ 400% เสียซ้าย 28% ของหน้า, ที่ 200% เสีย ~67 px; มีตั้งแต่ `51bfa86`) — จัดกึ่งกลางด้วย margin/flex ให้เลื่อนถึงขอบซ้ายและขวาได้
+  6. Nit: `answer()` ใน `src/workers/pdf.worker.ts:679` ต้องไม่ทำให้คิวหยุดเมื่อ `postMessage` โยน error (ตอบ error แทนและ drain ต่อ); newline ท้ายไฟล์ของ `PageView.tsx`, `h0-bugs.metrics.spec.ts`, `tile-scheduler.test.ts`, `docs/LOG.md`, `docs/ADR-002-RENDER-PIPELINE.md`; ลบ `DOC_PAGE_SIZE` และ `PdfDocument.pageSize()` ที่ไม่มีผู้เรียกแล้ว
+- ไฟล์: `src/app/state/selectors.ts`, `src/app/state/session-store.ts`, `src/app/viewer/PageView.tsx`, `src/app/viewer/ViewerViewport.tsx`, `src/workers/pdf.worker.ts`, `src/shared/protocol.ts`, `src/engine/PdfDocument.ts`, `tests/e2e/rotation.metrics.spec.ts`, `tests/e2e/page-sizes.metrics.spec.ts` (ใหม่), `tests/helpers/*` (ตัวสร้างภาพอ้างอิงและตัวเทียบ), `tests/perf/*`, `docs/ADR-002-RENDER-PIPELINE.md`
+- เกณฑ์เสร็จ:
+  - CI บน `origin/phase-1h` ผ่าน (Headcode push แล้วตรวจ); ในเครื่อง `viewer.spec.ts` ผ่านเมื่อหน่วง CPU 4× อย่างน้อย 5 รอบติด และมีตัวเลข long task ระหว่าง scroll ที่ 100% DPR 1 เมื่อหน่วง 4× และ 6× เทียบ a8822ea กับ HEAD
+  - render ต่อ tile ≤ 1.1 (นับจาก tile ที่ต้องการจริง) กับ Letter, A4, A4 แนวนอน, A5 ที่ 100 และ 500 หน้า DPR 1 และ 2 มี e2e อย่างน้อย A4 และ A4 แนวนอน; e2e นี้ต้องล้มกับ 3c48a05
+  - e2e ภาพของข้อ 2 ล้มกับ a8822ea และผ่านกับ HEAD
+  - ภาพทุกสถานการณ์เดิมยังถูกต้อง (หมุน, scroll, zoom, resize) หลังเปลี่ยนโครง canvas
+  - scroll ที่ 400% DPR 2 (ล้อเมาส์ 60 ครั้งลงและ 60 ครั้งขึ้น, CPU ปกติ, 3 รอบ): เป้าคือไม่มี long task เกิน 50 ms; ขั้นต่ำคือไม่แย่กว่า a8822ea (2 ครั้งต่อทิศ) ถ้าไม่ถึงเป้าให้รายงานตัวเลขและสาเหตุที่วัดได้ ห้ามปรับเกณฑ์; DPR 1 และ zoom อื่นยังเป็น 0
+  - backing store ที่ 400% DPR 2 ยัง ≤ 256 MB และไม่มีแถบขาวหรือภาพกระโดด
+  - e2e: ที่ zoom 200% และ 400% เลื่อนแนวนอนถึง x = 0 ของหน้าและถึงขอบขวาได้; หน้าที่แคบกว่าช่องแสดงยังอยู่กึ่งกลาง; ตำแหน่ง scroll แนวตั้งไม่กระโดดเมื่อ zoom
+  - unit test: `postMessage` ที่โยน error ไม่ทำให้คำขอถัดไปค้าง
+- Performance: ตารางก่อน/หลังใน ADR-002 (ก่อน = 3c48a05): render ต่อ tile ตามขนาดหน้า, เวลาหน้าแรกครบของ A4 100/500 หน้า, long task ตอน scroll ที่ 400% DPR 1 และ 2, backing store, จำนวน canvas ต่อหน้า
+
 ### H3 หน่วยความจำและวงจรชีวิต
-- งาน: ปิดเอกสารเมื่อ session จบและเมื่อเอกสารถูกลบจนไม่เหลือใน undo history; thumbnail cache เป็น LRU มีเพดานและ `close()` bitmap; เพดานรวมทุกไฟล์; แจ้งเตือนเมื่อไฟล์ใหญ่เกิน
+- งาน: ปิดเอกสารเมื่อ session จบและเมื่อเอกสารถูกลบจนไม่เหลือใน undo history; `DOC_CLOSE` เรียก `destroy()` กับ `PDFDocument` (ตอนนี้ปล่อยให้ GC); thumbnail cache เป็น LRU มีเพดานและ `close()` bitmap; เพดานรวมทุกไฟล์; แจ้งเตือนเมื่อไฟล์ใหญ่เกิน; หาสาเหตุของงานตอน viewer ขึ้นจอที่ CPU 6× ด้วยการตัดทีละส่วน (React render แรก 50–59 ms บางรอบ และ frame style/layout ~230–250 ms ซึ่ง `InlineNode::ShapeText` ใช้ ~52 ms; DOM ~122 node; ที่ CPU ปกติ 34 ms) แก้เมื่อสาเหตุชัดและแก้ได้เล็ก ไม่เช่นนั้นบันทึกผลวัดใน ADR-002
 - ไฟล์: `src/app/viewer/ThumbnailSidebar.tsx`, `src/app/viewer/tile-cache.ts`, `src/app/state/session-store.ts`, `src/workers/pdf.worker.ts`, `src/shared/errors.ts`
 - เกณฑ์เสร็จ: unit test เปิด-ปิด 20 รอบ จำนวนเอกสารใน worker กลับเป็น 0; thumbnail cache ไม่เกินเพดานกับไฟล์ 2,000 หน้า; เปิดไฟล์รวมเกิน 400 MB ได้ข้อความเตือน ไม่ crash
 - Performance: วัด heap ของ worker ก่อน/หลังปิดเอกสาร
@@ -286,6 +313,7 @@ Branch: `phase-1.5` · ขึ้นกับ: 1H
 Branch: `phase-2` · ขึ้นกับ: 1H, 1.5 (T5, T6)
 
 ### A0 สถาปัตยกรรมการแก้เนื้อหา (ADR-004)
+- ข้อบังคับจาก review ของ H2b: cache key ของ tile ต้องมีเลขรุ่นของเนื้อหาหน้าเมื่อหน้าแก้เนื้อหาได้ มิฉะนั้นจะแสดง tile เก่า; UI ที่แสดง error ตามรหัสต้องตรวจ `stale` ก่อน
 - งาน: เปิด journal ของ MuPDF ต่อเอกสาร; command ชนิดใหม่ `ContentEditCommand` (เรียก worker, undo/redo ผ่าน journal); `pageVersion` ต่อหน้าเพื่อ invalidate tile และ thumbnail; กลุ่ม action `ANNOT_*`, `FORM_*`, `REDACT_*`; export รวมผลแก้ไขเข้ากับ page list
 - ไฟล์: `src/engine/page-model/commands.ts`, `src/engine/page-model/CommandManager.ts`, `src/engine/content-edit/*` (ใหม่), `src/workers/pdf.worker.ts`, `src/shared/protocol.ts`, `docs/ADR-004-CONTENT-EDIT.md` (ใหม่)
 - เกณฑ์เสร็จ: unit test สลับ command หน้า (หมุน/ลบ/ย้าย) กับ command เนื้อหา 200 ขั้นแบบสุ่ม แล้ว undo ทั้งหมด → ภาพทุกหน้าตรงต้นฉบับ; redo ทั้งหมด → ตรงสถานะสุดท้าย
@@ -519,7 +547,8 @@ flowchart LR
 | H0.1 + H1a Session store | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก a และ f แก้แล้ว; `PdfViewer.tsx` 970 → 242 บรรทัด; ข้อพบ 3 ข้อย้ายไป H1a.1 |
 | H1a.1 + H1b Drop zone, dialog รหัสผ่าน, ข้อความ error | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก b แก้แล้ว; ข้อพบ 3 ข้อ (dialog และการลากวาง) ย้ายไป H1b.1 |
 | H1b.1 + H2a Render ฝั่ง main thread | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก c แก้แล้ว (render ต่อ tile 3–8 → 1.00); push ถึง a8822ea; ข้อพบ 2 ข้อย้ายไป H2a.1 |
-| H2a.1 + H2b Render ฝั่ง worker | ส่งให้ Builder แล้ว |
+| H2a.1 + H2b Render ฝั่ง worker | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก d แก้แล้ว และแก้บั๊กภาพของหน้าที่ไม่ใช่ Letter ที่ H2a ทำเข้ามา; push ถึง 3c48a05; ข้อพบ 5 ข้อย้ายไป H2b.1 (2 ข้อเป็นเกณฑ์ของ H2 ที่ยังไม่ผ่าน); **CI ที่ 3c48a05 ล้ม 1 test** (`viewer.spec.ts:75`) แก้ใน H2b.1 |
+| H2b.1 ข้อพบของ H2b และ CI ที่ล้มที่ 3c48a05 | ส่งให้ Builder แล้ว |
 | H3 + H4 (ชุดเดียว) → H5 + H6 (+R7a) + H7 (ชุดเดียว) | รอ |
 
 ลำดับหลังจบ 1H: Phase 1.5 เป็นสายหลัก คู่ขนานกับ R1 → R7b → R7c → R7d
