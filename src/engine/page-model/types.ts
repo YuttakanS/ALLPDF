@@ -17,4 +17,10 @@ export interface ICommand {
   readonly description: string;
   execute(): void;
   undo(): void;
+  /**
+   * H3: documents whose pages this command can bring back into the page list (by
+   * undo or redo) although the list may not hold them now. Commands that only change
+   * pages already in the list leave it out.
+   */
+  referencedDocIds?(): ReadonlySet<string>;
 }

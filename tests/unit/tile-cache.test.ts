@@ -62,4 +62,22 @@ describe('TileCache (Byte-Bounded LRU Cache)', () => {
     expect(b1.close).toHaveBeenCalledTimes(1);
     expect(b2.close).toHaveBeenCalledTimes(1);
   });
+
+  it('H3: deleteWhere closes and removes only the matching entries', () => {
+    const cache = new TileCache(10 * 1024 * 1024);
+    const a1 = createMockBitmap(64, 64);
+    const a2 = createMockBitmap(64, 64);
+    const b1 = createMockBitmap(64, 64);
+    cache.set('docA_thumb_0', a1);
+    cache.set('docA_thumb_1', a2);
+    cache.set('docB_thumb_0', b1);
+
+    expect(cache.deleteWhere((key) => key.startsWith('docA_'))).toBe(2);
+    expect(cache.size).toBe(1);
+    expect(cache.bytesUsed).toBe(64 * 64 * 4);
+    expect(a1.close).toHaveBeenCalledTimes(1);
+    expect(a2.close).toHaveBeenCalledTimes(1);
+    expect(b1.close).not.toHaveBeenCalled();
+    expect(cache.get('docB_thumb_0')).toBe(b1);
+  });
 });

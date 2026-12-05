@@ -131,6 +131,7 @@ export class MovePagesCommand implements ICommand {
   private targetId: string;
   private position: 'before' | 'after';
   private previousPages: PageEntry[];
+  private docIds: ReadonlySet<string>;
 
   constructor(
     model: PageListModel,
@@ -144,6 +145,11 @@ export class MovePagesCommand implements ICommand {
     this.position = position;
     this.description = `Move ${pageIds.length} page(s) ${position} page ${targetId}`;
     this.previousPages = [...model.pages];
+    this.docIds = new Set(this.previousPages.map((p) => p.sourceDocId));
+  }
+
+  referencedDocIds(): ReadonlySet<string> {
+    return this.docIds;
   }
 
   execute(): void {
@@ -177,10 +183,12 @@ export class AddDocumentPagesCommand implements ICommand {
   readonly description: string;
   private model: PageListModel;
   private newEntries: PageEntry[];
+  private docIds: ReadonlySet<string>;
 
   constructor(model: PageListModel, sourceDocId: string, pageCount: number) {
     this.model = model;
     this.description = `Add document ${sourceDocId} (${pageCount} pages)`;
+    this.docIds = new Set([sourceDocId]);
     this.newEntries = [];
     for (let i = 0; i < pageCount; i++) {
       this.newEntries.push({
@@ -191,6 +199,10 @@ export class AddDocumentPagesCommand implements ICommand {
         deleted: false,
       });
     }
+  }
+
+  referencedDocIds(): ReadonlySet<string> {
+    return this.docIds;
   }
 
   execute(): void {
@@ -210,12 +222,18 @@ export class RemoveDocumentCommand implements ICommand {
   private model: PageListModel;
   private sourceDocId: string;
   private previousPages: PageEntry[];
+  private docIds: ReadonlySet<string>;
 
   constructor(model: PageListModel, sourceDocId: string) {
     this.model = model;
     this.sourceDocId = sourceDocId;
     this.description = `Remove document ${sourceDocId}`;
     this.previousPages = [...model.pages];
+    this.docIds = new Set(this.previousPages.map((p) => p.sourceDocId));
+  }
+
+  referencedDocIds(): ReadonlySet<string> {
+    return this.docIds;
   }
 
   execute(): void {

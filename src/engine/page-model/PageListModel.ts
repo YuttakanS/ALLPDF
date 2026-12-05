@@ -135,6 +135,17 @@ export class PageListModel {
     this.commandManager.execute(new RemoveDocumentCommand(this, sourceDocId));
   }
 
+  /**
+   * H3: every document the session can still show: documents with a page in the list
+   * (deleted pages included, they can be restored) and documents that an undo or
+   * redo step can bring back.
+   */
+  getReferencedDocIds(): Set<string> {
+    const ids = this.commandManager.referencedDocIds();
+    for (const page of this._pages) ids.add(page.sourceDocId);
+    return ids;
+  }
+
   getDocumentIds(): string[] {
     const docIds: string[] = [];
     for (const page of this.getActivePages()) {

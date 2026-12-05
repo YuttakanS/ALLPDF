@@ -93,6 +93,15 @@ export class TileCache {
     return this.entries.delete(key);
   }
 
+  /** Closes and removes every entry whose key matches; returns how many. */
+  deleteWhere(matches: (key: string) => boolean): number {
+    let removed = 0;
+    for (const key of Array.from(this.entries.keys())) {
+      if (matches(key) && this.delete(key)) removed++;
+    }
+    return removed;
+  }
+
   clear(): void {
     for (const entry of this.entries.values()) {
       entry.bitmap.close();

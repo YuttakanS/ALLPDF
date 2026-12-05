@@ -136,6 +136,8 @@ export class SessionStore {
   private scrollContainer: HTMLElement | null = null;
   /** Scroll position asked for by the last zoom, until the viewport applies it */
   private pendingScroll: { top: number; centerX: number } | null = null;
+  /** H3: documents of the session that the page model has referred to at some time */
+  private readonly attachedDocs = new Set<string>();
 
   constructor() {
     if (__ALLPDF_METRICS__ && typeof window !== 'undefined') {
@@ -253,6 +255,7 @@ export class SessionStore {
 
     this.unsubscribeModel?.();
     this.unsubscribeModel = null;
+    this.attachedDocs.clear();
     for (const timer of this.toastTimers) clearTimeout(timer);
     this.toastTimers.clear();
 
@@ -281,7 +284,40 @@ export class SessionStore {
       const first = session.pageModel.getActivePages()[0];
       if (first) patch.currentPageId = first.id;
     }
+    const unreferenced = this.unreferencedDocs(session);
+    if (unreferenced.length > 0) {
+      const gone = new Set(unreferenced.map((d) => d.docId));
+      const ofGone = (key: string, sep: string) => gone.has(key.slice(0, key.lastIndexOf(sep)));
+      patch.docs = new Map([...this.state.docs].filter(([id]) => !gone.has(id)));
+      patch.docMeta = Object.fromEntries(Object.entries(this.state.docMeta).filter(([id]) => !gone.has(id)));
+      patch.pageSizes = new Map([...this.state.pageSizes].filter(([key]) => !ofGone(key, ':')));
+      session.thumbnailCache.deleteWhere((key) => ofGone(key, '_thumb_'));
+      session.tileCache.deleteWhere((key) => gone.has(key.split('|')[1] ?? ''));
+    }
     this.setState(patch);
+    for (const doc of unreferenced) {
+      doc.close().catch((err: unknown) => console.error('Failed to close PDF document:', err));
+    }
+  }
+
+  /**
+   * H3: merged documents that nothing can show again: no page of them is in the page
+   * list (deleted pages count, they can be restored) and no undo or redo step can
+   * bring one back (the merge was undone and the redo step dropped, or the remove
+   * step fell out of the history). They are closed now instead of at the end of the
+   * session. Never the primary document, and never a document whose pages have not
+   * been added yet (a merge still loading).
+   */
+  private unreferencedDocs(session: Session): PdfDocument[] {
+    const referenced = session.pageModel.getReferencedDocIds();
+    for (const id of referenced) this.attachedDocs.add(id);
+    const out: PdfDocument[] = [];
+    for (const [id, doc] of this.state.docs) {
+      if (id === session.primaryDoc.docId || referenced.has(id) || !this.attachedDocs.has(id)) continue;
+      this.attachedDocs.delete(id);
+      out.push(doc);
+    }
+    return out;
   }
 
   /** Adds a merged document to the session (its pages are added by the caller). */
@@ -488,7 +524,8 @@ export class SessionStore {
 
   removeDocument(docId: string): void {
     // The document stays open in the worker so that undo can bring its pages back;
-    // it is closed when the session ends.
+    // it is closed when its remove step leaves the undo history (unreferencedDocs)
+    // or when the session ends.
     this.session?.pageModel.removeDocument(docId);
   }
 

@@ -5,6 +5,8 @@ export class CommandManager {
   private undoStack: ICommand[] = [];
   private redoStack: ICommand[] = [];
   private listeners = new Set<() => void>();
+  /** The command running now: it is on neither stack while it notifies its listeners */
+  private running: ICommand | null = null;
 
   constructor(historyLimit = 100) {
     this.historyLimit = historyLimit;
@@ -37,8 +39,17 @@ export class CommandManager {
     }
   }
 
+  private run(command: ICommand, step: 'execute' | 'undo'): void {
+    this.running = command;
+    try {
+      command[step]();
+    } finally {
+      this.running = null;
+    }
+  }
+
   execute(command: ICommand): void {
-    command.execute();
+    this.run(command, 'execute');
     this.undoStack.push(command);
 
     if (this.undoStack.length > this.historyLimit) {
@@ -54,7 +65,7 @@ export class CommandManager {
     const command = this.undoStack.pop();
     if (!command) return false;
 
-    command.undo();
+    this.run(command, 'undo');
     this.redoStack.push(command);
     this.notify();
     return true;
@@ -64,10 +75,21 @@ export class CommandManager {
     const command = this.redoStack.pop();
     if (!command) return false;
 
-    command.execute();
+    this.run(command, 'execute');
     this.undoStack.push(command);
     this.notify();
     return true;
+  }
+
+  /** H3: documents that an undo or redo step can bring back into the page list */
+  referencedDocIds(): Set<string> {
+    const ids = new Set<string>(this.running?.referencedDocIds?.() ?? []);
+    for (const stack of [this.undoStack, this.redoStack]) {
+      for (const command of stack) {
+        for (const id of command.referencedDocIds?.() ?? []) ids.add(id);
+      }
+    }
+    return ids;
   }
 
   clear(): void {

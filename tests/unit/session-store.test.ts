@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect } from 'vitest';
 import { PdfDocument, WorkerClient } from '../../src/engine';
+import { PageListModel } from '../../src/engine/page-model';
 import { SessionStore, initialViewerState } from '../../src/app/state/session-store';
 import {
   findLayoutAt,
@@ -129,6 +130,78 @@ describe('H1a: SessionStore', () => {
 
     expect(store.undo()).toBe(true);
     expect(selectActivePageCount(store.getState())).toBe(5);
+    expect(merged.isClosed).toBe(false);
+  });
+
+  it('H3: a merged document that no page and no undo step refers to any more is closed', async () => {
+    const store = newStore();
+    const baseDocs = getActiveDocCount();
+    const docA = await open(2, 11);
+    await store.openSession(docA, 'a.pdf');
+    const model = store.session!.pageModel;
+    const merged = await open(3, 12);
+    store.registerDocument(merged, 'm.pdf');
+    await store.loadDocSizes(merged);
+    model.addDocumentPages(merged.docId, 3);
+    expect(getActiveDocCount()).toBe(baseDocs + 2);
+
+    // Undo of the merge: redo can bring the pages back, so the document stays open
+    expect(store.undo()).toBe(true);
+    expect(merged.isClosed).toBe(false);
+    expect(store.redo()).toBe(true);
+    expect(selectActivePageCount(store.getState())).toBe(5);
+    expect(store.undo()).toBe(true);
+
+    // A new edit drops the redo step: nothing can bring the merged pages back
+    model.rotatePages([`${docA.docId}_p0`], 90);
+    await waitFor(() => merged.isClosed);
+    expect(store.getState().docs.has(merged.docId)).toBe(false);
+    expect(store.getState().docMeta[merged.docId]).toBeUndefined();
+    expect([...store.getState().pageSizes.keys()].some((k) => k.startsWith(`${merged.docId}:`))).toBe(false);
+    await waitFor(() => getActiveDocCount() === baseDocs + 1);
+    expect(docA.isClosed).toBe(false);
+  });
+
+  it('H3: a removed document is closed when its remove step falls out of the undo history', async () => {
+    const store = newStore();
+    const docA = await open(2, 13);
+    const model = new PageListModel(
+      [0, 1].map((i) => ({ id: `${docA.docId}_p${i}`, sourceDocId: docA.docId, sourcePageIndex: i, rotationDelta: 0 as const, deleted: false })),
+      3 // undo history of 3 steps
+    );
+    await store.openSession(docA, 'a.pdf', { initialPageModel: model });
+    const merged = await open(2, 14);
+    store.registerDocument(merged, 'm.pdf');
+    model.addDocumentPages(merged.docId, 2); // history: add
+    store.removeDocument(merged.docId); // history: add, remove
+    model.rotatePages([`${docA.docId}_p0`], 90); // add, remove, rotate
+    expect(merged.isClosed).toBe(false);
+    model.rotatePages([`${docA.docId}_p0`], 90); // remove, rotate, rotate
+    expect(merged.isClosed).toBe(false);
+    model.rotatePages([`${docA.docId}_p0`], 90); // rotate x3: the remove step is gone
+    await waitFor(() => merged.isClosed);
+    expect(store.getState().docs.has(merged.docId)).toBe(false);
+  });
+
+  it('H3: a document being merged (registered, pages not added yet) and the primary document stay open', async () => {
+    const store = newStore();
+    const docA = await open(2, 15);
+    await store.openSession(docA, 'a.pdf');
+    const model = store.session!.pageModel;
+    const merged = await open(2, 16);
+    store.registerDocument(merged, 'm.pdf');
+    // An edit while the merge is still loading its page sizes
+    model.rotatePages([`${docA.docId}_p0`], 90);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(merged.isClosed).toBe(false);
+    model.addDocumentPages(merged.docId, 2);
+    expect(selectActivePageCount(store.getState())).toBe(4);
+
+    // Every page of the primary document deleted and the history cleared: still open
+    model.deletePages([`${docA.docId}_p0`, `${docA.docId}_p1`]);
+    model.clearHistory();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(docA.isClosed).toBe(false);
     expect(merged.isClosed).toBe(false);
   });
 
