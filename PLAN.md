@@ -111,11 +111,28 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - เกณฑ์เสร็จ: มีตาราง baseline ใน `docs/LOG.md` (เวลาหน้าแรก, render ต่อ tile, long task, หน่วยความจำ) สำหรับไฟล์ 100 และ 500 หน้าที่มีเนื้อหา; มี test ยืนยันบั๊กแต่ละข้อใน H1–H4 โดยทำเครื่องหมายเป็น expected-failure (`it.fails` ของ Vitest, `test.fail()` ของ Playwright) เพื่อให้ `pnpm check` ยังผ่าน แล้วถอดเครื่องหมายออกใน task ที่แก้บั๊กนั้น หรือบันทึกว่าข้อใดไม่เป็นบั๊กจริง; H0 ไม่แก้บั๊กใด
 - Performance: ตัวนับต้องไม่มีต้นทุนใน production build
 
-### H1 Document session และ app state
-- งาน: แยก state ออกจาก `PdfViewer.tsx` (970 บรรทัด) เป็น store ที่ใช้ `useSyncExternalStore`; เปิดไฟล์ใหม่ต้องปิดเอกสารเก่าและสร้าง session ใหม่; ส่งชื่อไฟล์จริงเข้า session; เพิ่ม drop zone ตอนยังไม่มีเอกสาร; เพิ่ม dialog ถามรหัสผ่าน (ลองใหม่ได้เมื่อรหัสผิด); แปลง typed error เป็นข้อความ i18n
-- ไฟล์: `src/app/state/session-store.ts` (ใหม่), `src/app/state/selectors.ts` (ใหม่), `src/app/App.tsx`, `src/app/viewer/PdfViewer.tsx`, `src/app/viewer/PasswordDialog.tsx` (ใหม่), `src/app/viewer/DropZone.tsx` (ใหม่), `src/app/i18n/th.ts`, `src/app/i18n/en.ts`
-- เกณฑ์เสร็จ: e2e เปิดไฟล์ A แล้วเปิดไฟล์ B → เห็นหน้าของ B, จำนวนเอกสารใน worker = 1; ลากไฟล์วางบนหน้าว่างเปิดได้; ไฟล์ติดรหัสเปิดได้ผ่าน dialog; `PdfViewer.tsx` เหลือไม่เกิน ~300 บรรทัด
-- Performance: component subscribe เฉพาะ slice ที่ใช้ การ scroll ต้องไม่ทำให้ toolbar และ sidebar render ใหม่
+### H0.1 เก็บข้อพบจาก review ของ H0 (ทำเป็น commit แรกของงาน H1a)
+- งาน:
+  1. `docs/LOG.md` ตาราง baseline: แถวเปิดไฟล์แสดงทั้งสองกลุ่ม (เร็ว ~115–125 ms / ช้า ~290–345 ms) พร้อม render ต่อ tile ของแต่ละกลุ่ม ไม่ใช้ median รวม
+  2. `docs/LOG.md` แถว long task: ใส่ long task ตอนเปิดไฟล์ (89 ms ที่ 100 หน้า, 128 ms ที่ 500 หน้า) ในแถวเดียวกัน และระบุว่ายังไม่ถึงเป้า
+  3. `docs/LOG.md` แถว tile cache: เขียนว่า "ไม่ได้วัดเป็น byte"
+  4. `vite.config.ts`: เปิดตัวนับเฉพาะ `command === 'serve' || mode === 'metrics'`
+  5. เพิ่ม `data-testid` ให้ตัวเลขจำนวนหน้าใน toolbar แล้วใช้ใน test แทน `form span` `.last()`
+  6. `metricsStarts` ใน worker: ล้างรายการเมื่อ render โยน error
+  7. Project `perf` ของ Playwright: ไม่รันใน `pnpm test:e2e` ปกติ ย้ายไป script `test:perf`
+- เกณฑ์เสร็จ: `pnpm build --mode staging` ไม่มีโค้ดตัวนับ; ตารางใน LOG ตรงกับผลรันซ้ำ 3 รอบ; `pnpm check`, `pnpm build`, `pnpm test:e2e` ผ่าน
+
+### H1a Session store และวงจรชีวิตของเอกสาร
+- งาน: แยก state ออกจาก `PdfViewer.tsx` (970 บรรทัด) เป็น store ที่ใช้ `useSyncExternalStore`; เปิดไฟล์ใหม่ต้องปิดเอกสารเก่าทุกฉบับใน worker แล้วสร้าง session ใหม่ (page model, selection, undo history, tile cache, thumbnail cache); ส่งชื่อไฟล์จริงเข้า session; พฤติกรรมอื่นของแอปต้องเหมือนเดิม
+- ไฟล์: `src/app/state/session-store.ts` (ใหม่), `src/app/state/selectors.ts` (ใหม่), `src/app/App.tsx`, `src/app/viewer/PdfViewer.tsx`, `src/app/viewer/Toolbar.tsx` (ใหม่), `src/app/viewer/ThumbnailSidebar.tsx`, `tests/unit/session-store.test.ts` (ใหม่), `tests/e2e/h0-bugs.metrics.spec.ts`
+- เกณฑ์เสร็จ: test a และ f ถอด `test.fail()` แล้วผ่าน; e2e เดิมทุกตัวผ่านโดยไม่แก้ assertion; ชื่อเอกสารหลักใน sidebar เป็นชื่อไฟล์จริง; `PdfViewer.tsx` เหลือไม่เกิน ~300 บรรทัด; unit test ของ store ครอบคลุมเปิด → แก้ → เปิดไฟล์ใหม่ → state กลับค่าเริ่มต้น
+- Performance: component subscribe เฉพาะ slice ที่ใช้; ระหว่าง scroll toolbar และ sidebar render ใหม่เฉพาะเมื่อหน้าปัจจุบันเปลี่ยน ไม่ใช่ทุก scroll event (วัดด้วยตัวนับ render ใน build metrics); ตัวเลข baseline อื่นต้องไม่แย่ลง
+
+### H1b Drop zone, dialog รหัสผ่าน และข้อความ error
+- งาน: drop zone ตอนยังไม่มีเอกสาร (และกัน browser เปิดไฟล์ทับหน้าเว็บ); dialog ถามรหัสผ่าน ลองใหม่ได้เมื่อรหัสผิด ยกเลิกได้; แปลง typed error ทุกชนิดเป็นข้อความ i18n ไทย/อังกฤษ
+- ไฟล์: `src/app/viewer/DropZone.tsx` (ใหม่), `src/app/viewer/PasswordDialog.tsx` (ใหม่), `src/app/errors/error-messages.ts` (ใหม่), `src/app/App.tsx`, `src/app/i18n/th.ts`, `src/app/i18n/en.ts`, `tests/e2e/open-flow.spec.ts` (ใหม่), `tests/e2e/h0-bugs.metrics.spec.ts`
+- เกณฑ์เสร็จ: test b ถอด `test.fail()` แล้วผ่าน; e2e ไฟล์ติดรหัส: รหัสผิด → ข้อความแจ้งและลองใหม่ได้, รหัสถูก → เปิดได้, ยกเลิก → กลับหน้าว่าง; ลากไฟล์ที่ไม่ใช่ PDF วาง → ข้อความแจ้ง และหน้าเว็บไม่ถูกแทนที่; error ทุก code ใน `src/shared/errors.ts` มีข้อความทั้งสองภาษา (unit test)
+- Performance: รหัสผ่านไม่ถูกเก็บใน store หรือ log; dialog โหลดแบบ lazy
 
 ### H2 Render pipeline
 - งาน:
@@ -127,7 +144,7 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
   6. จำกัดขนาด canvas ให้ครอบเฉพาะส่วนที่มองเห็นของหน้า ไม่ใช่ทั้งหน้า
   7. Scroll handler ผ่าน `requestAnimationFrame`, หาหน้าปัจจุบันด้วย binary search
 - ไฟล์: `src/app/viewer/tile-scheduler.ts` (ใหม่), `src/app/viewer/PageView.tsx`, `src/app/viewer/tile-cache.ts`, `src/workers/pdf.worker.ts`, `src/workers/request-queue.ts` (ใหม่), `src/shared/protocol.ts`, `src/engine/worker-client.ts`, `src/engine/PdfDocument.ts`, `docs/ADR-002-RENDER-PIPELINE.md` (ใหม่)
-- เกณฑ์เสร็จ: render ต่อ tile ≤ 1.1; scroll เร็วจากหน้า 1 ถึง 500 แล้วคิว worker ว่างภายใน 1 วินาทีหลังหยุด; หน้าที่หมุน 90/180/270 ที่ซูม 400% ไม่มีพื้นที่ขาว (pixel test); ซูม 400% ที่ DPR 2 backing store รวม ≤ 256 MB; ไม่มี long task > 50 ms
+- เกณฑ์เสร็จ: render ต่อ tile ≤ 1.1; scroll เร็วจากหน้า 1 ถึง 500 แล้วคิว worker ว่างภายใน 1 วินาทีหลังหยุด; หน้าที่หมุน 90/180/270 ที่ซูม 400% ไม่มีพื้นที่ขาว (pixel test); ซูม 400% ที่ DPR 2 backing store รวม ≤ 256 MB; ไม่มี long task > 50 ms ทั้งระหว่าง scroll, zoom และตอนเปิดไฟล์ 500 หน้า (baseline H0: 128 ms ตอนเปิด); render ต่อ tile ตอนเปิดไฟล์ไม่แบ่งเป็นสองกลุ่มอีก (baseline H0: 1.8 และ 8.0)
 - Performance: นี่คือ task หลักด้าน performance ของทั้งโปรเจกต์ ต้องแนบตัวเลขก่อน/หลังใน ADR-002
 
 ### H3 หน่วยความจำและวงจรชีวิต
@@ -449,7 +466,8 @@ flowchart LR
 
 | Task | สถานะ |
 |---|---|
-| H0 Baseline และเครื่องมือวัด | ส่งให้ Builder แล้ว |
-| H1 → H2 → H3 → H4 → H5 → H6 (+R7a) → H7 | รอ |
+| H0 Baseline และเครื่องมือวัด | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — ยืนยันบั๊ก a–f ครบ 6 ข้อ; ข้อพบย้ายไป H0.1 |
+| H0.1 + H1a Session store | ส่งให้ Builder แล้ว |
+| H1b → H2 → H3 → H4 → H5 → H6 (+R7a) → H7 | รอ |
 
 ลำดับหลังจบ 1H: Phase 1.5 เป็นสายหลัก คู่ขนานกับ R1 → R7b → R7c → R7d
