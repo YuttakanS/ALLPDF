@@ -1,15 +1,20 @@
 import { deserializeError } from '../shared/errors';
 import type {
   ClientMetricsSnapshot,
-  DebugMetricsPayload,
-  WorkerMetricsSnapshot,
   DocCloseResult,
+  DocExportPagesResult,
   DocOpenResult,
-  DocPageSizeResult,
+  PageExportSpec,
+  PageRenderThumbnailPayload,
+  PageRenderThumbnailResult,
+  PageRenderTilePayload,
+  PageRenderTileResult,
   PageSize,
   WorkerAction,
+  WorkerPayload,
   WorkerRequestEnvelope,
   WorkerResponseEnvelope,
+  WorkerResult,
 } from '../shared/protocol';
 
 export interface IWorkerTransport {
@@ -76,19 +81,20 @@ export class WorkerClient {
     return `req_${++this.messageCounter}_${Date.now()}`;
   }
 
-  send<TPayload, TResult>(
-    action: WorkerAction,
-    payload: TPayload,
+  /** Sends one request; payload and result types follow the action (WorkerActionMap, H2b). */
+  send<A extends WorkerAction>(
+    action: A,
+    payload: WorkerPayload<A>,
     transferList: Transferable[] = []
-  ): Promise<TResult> {
+  ): Promise<WorkerResult<A>> {
     const id = this.nextId();
-    const envelope: WorkerRequestEnvelope<TPayload> = {
+    const envelope: WorkerRequestEnvelope<WorkerPayload<A>> = {
       id,
       action,
       payload,
     };
 
-    return new Promise<TResult>((resolve, reject) => {
+    return new Promise<WorkerResult<A>>((resolve, reject) => {
       this.pendingRequests.set(id, {
         resolve: resolve as (val: unknown) => void,
         reject,
@@ -121,22 +127,21 @@ export class WorkerClient {
   }
 
   async pageSize(docId: string, pageIndex: number): Promise<PageSize> {
-    const res = await this.send<
-      { docId: string; pageIndex: number },
-      DocPageSizeResult
-    >('DOC_PAGE_SIZE', { docId, pageIndex });
+    const res = await this.send('DOC_PAGE_SIZE', { docId, pageIndex });
     return res.size;
   }
 
-  async renderTile(
-    payload: import('../shared/protocol').PageRenderTilePayload
-  ): Promise<import('../shared/protocol').PageRenderTileResult> {
+  /** H2b: every page size of the document in one request */
+  async pageSizes(docId: string): Promise<PageSize[]> {
+    const res = await this.send('DOC_PAGE_SIZES', { docId });
+    return res.sizes;
+  }
+
+  async renderTile(payload: PageRenderTilePayload): Promise<PageRenderTileResult> {
     return this.send('PAGE_RENDER_TILE', payload);
   }
 
-  async renderThumbnail(
-    payload: import('../shared/protocol').PageRenderThumbnailPayload
-  ): Promise<import('../shared/protocol').PageRenderThumbnailResult> {
+  async renderThumbnail(payload: PageRenderThumbnailPayload): Promise<PageRenderThumbnailResult> {
     return this.send('PAGE_RENDER_THUMBNAIL', payload);
   }
 
@@ -144,13 +149,8 @@ export class WorkerClient {
     return this.send('DOC_CLOSE', { docId });
   }
 
-  async exportPages(
-    pages: import('../shared/protocol').PageExportSpec[]
-  ): Promise<import('../shared/protocol').DocExportPagesResult> {
-    return this.send<
-      import('../shared/protocol').DocExportPagesPayload,
-      import('../shared/protocol').DocExportPagesResult
-    >('DOC_EXPORT_PAGES', { pages });
+  async exportPages(pages: PageExportSpec[]): Promise<DocExportPagesResult> {
+    return this.send('DOC_EXPORT_PAGES', { pages });
   }
 
   terminate(): void {
@@ -190,9 +190,7 @@ async function metricsSnapshotFor(
   const clientPending = pending.size;
   const clientPendingPeak = metricsPendingPeaks?.get(client) ?? 0;
   if (reset) metricsPendingPeaks?.set(client, 0);
-  const worker = await client.send<DebugMetricsPayload, WorkerMetricsSnapshot>('DEBUG_METRICS', {
-    reset,
-  });
+  const worker = await client.send('DEBUG_METRICS', { reset });
   return { ...worker, clientPending, clientPendingPeak };
 }
 

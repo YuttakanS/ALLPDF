@@ -100,12 +100,12 @@ describe('H1a.1: async commands of an old session', () => {
     const sizesRequested = deferred();
     const gate = deferred();
     const real = await openDoc(2, 25);
-    const realPageSize = real.pageSize.bind(real);
-    // Same document, but its page sizes wait for the test
-    real.pageSize = async (i: number) => {
+    const realPageSizes = real.pageSizes.bind(real);
+    // Same document, but its page sizes wait for the test (H2b: one request for all pages)
+    real.pageSizes = async () => {
       sizesRequested.resolve();
       await gate.promise;
-      return realPageSize(i);
+      return realPageSizes();
     };
     const deps: ViewerCommandDeps = { ...defaultViewerCommandDeps, openMergeDocument: async () => real };
     const commands = createViewerCommands(store, t, deps);

@@ -198,7 +198,7 @@ export class SessionStore {
       currentPageId: first ? first.id : null,
     });
 
-    void this.loadDocSizes(doc);
+    this.loadDocSizes(doc).catch((err: unknown) => console.error('Failed to load page sizes:', err));
     return closing;
   }
 
@@ -265,18 +265,24 @@ export class SessionStore {
     });
   }
 
-  /** Loads every page size of `doc` (one request per page) into `pageSizes`. */
+  /**
+   * Loads every page size of `doc` into `pageSizes`. H2b: one DOC_PAGE_SIZES request
+   * for the whole document (it was one request per page: 500 for 500 pages); opened
+   * and merged documents both come here.
+   */
   async loadDocSizes(doc: PdfDocument): Promise<void> {
     const session = this.state.session;
-    const loaded = new Map<string, PageSize>();
-    for (let i = 0; i < doc.pageCount; i++) {
+    let sizes: PageSize[];
+    try {
+      sizes = await doc.pageSizes();
+    } catch (err) {
+      // The session ended meanwhile (its documents were closed): nothing to do
       if (this.state.session !== session) return;
-      const size = await doc.pageSize(i);
-      loaded.set(`${doc.docId}:${i}`, size);
+      throw err;
     }
     if (this.state.session !== session) return;
     const next = new Map(this.state.pageSizes);
-    for (const [k, v] of loaded) next.set(k, v);
+    sizes.forEach((size, i) => next.set(`${doc.docId}:${i}`, size));
     this.setState({ pageSizes: next });
   }
 

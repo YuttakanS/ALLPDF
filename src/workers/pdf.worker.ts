@@ -17,6 +17,8 @@ import type {
   DocOpenResult,
   DocPageSizePayload,
   DocPageSizeResult,
+  DocPageSizesPayload,
+  DocPageSizesResult,
   PageRenderThumbnailPayload,
   PageRenderThumbnailResult,
   PageRenderTilePayload,
@@ -154,6 +156,34 @@ function measurePage(mupdf: typeof MuPdfType, doc: MuPdfType.PDFDocument, pageIn
   }
 }
 
+/** H2b: time budget of one DOC_PAGE_SIZES slice in the queued worker (ms) */
+export const PAGE_SIZES_SLICE_MS = 8;
+
+/**
+ * Measures pages of `doc` from `sizes.length` on, until all are measured or `budgetMs`
+ * has passed. Returns true when all pages are measured.
+ */
+function measurePages(
+  mupdf: typeof MuPdfType,
+  doc: MuPdfType.PDFDocument,
+  sizes: PageSize[],
+  budgetMs: number
+): boolean {
+  const count = doc.countPages();
+  const start = performance.now();
+  while (sizes.length < count) {
+    sizes.push(measurePage(mupdf, doc, sizes.length));
+    if (sizes.length < count && performance.now() - start >= budgetMs) return false;
+  }
+  return true;
+}
+
+function openDoc(docId: string): MuPdfType.PDFDocument {
+  const doc = activeDocs.get(docId);
+  if (!doc) throw new CorruptFileError(`Document ${docId} is not loaded or has been closed.`);
+  return doc;
+}
+
 export async function processWorkerRequest(
   request: WorkerRequestEnvelope
 ): Promise<{ reply: WorkerResponseEnvelope; transfers?: Transferable[] }> {
@@ -236,6 +266,15 @@ export async function processWorkerRequest(
         return {
           reply: { id, action, success: true, result },
         };
+      }
+
+      case 'DOC_PAGE_SIZES': {
+        // All pages at once here; the queued worker measures them in slices instead
+        const payload = request.payload as DocPageSizesPayload;
+        const sizes: PageSize[] = [];
+        measurePages(mupdf, openDoc(payload.docId), sizes, Infinity);
+        const result: DocPageSizesResult = { docId: payload.docId, sizes };
+        return { reply: { id, action, success: true, result } };
       }
 
       case 'PAGE_RENDER_TILE': {
@@ -548,6 +587,8 @@ function queueEntry(request: WorkerRequestEnvelope): QueueEntry<WorkerRequestEnv
       return { value: request, priority: PRIORITY.thumbnail, docId: (request.payload as PageRenderThumbnailPayload).docId };
     case 'DOC_PAGE_SIZE':
       return { value: request, priority: PRIORITY.pageSizes, docId: (request.payload as DocPageSizePayload).docId };
+    case 'DOC_PAGE_SIZES':
+      return { value: request, priority: PRIORITY.pageSizes, docId: (request.payload as DocPageSizesPayload).docId };
     default:
       return { value: request, priority: PRIORITY.document };
   }
@@ -572,8 +613,45 @@ function createYield(): () => Promise<void> {
     });
 }
 
-export function createWorkerDispatcher(post: ReplyPoster): WorkerDispatcher {
+/**
+ * One slice of a queued DOC_PAGE_SIZES request (H2b): measures pages for at most
+ * PAGE_SIZES_SLICE_MS, so on-screen tiles that arrive meanwhile are not held up by a
+ * long document. Returns the answer, or null when pages are left (the request goes
+ * back into the queue; `progress` keeps the sizes measured so far).
+ */
+async function pageSizesSlice(
+  request: WorkerRequestEnvelope,
+  progress: Map<string, PageSize[]>,
+  budgetMs: number
+): Promise<WorkerResponseEnvelope | null> {
+  const { id, action } = request;
+  try {
+    const mupdf = await getMuPdf();
+    const payload = request.payload as DocPageSizesPayload;
+    const doc = openDoc(payload.docId);
+    const sizes = progress.get(id) ?? [];
+    if (!measurePages(mupdf, doc, sizes, budgetMs)) {
+      progress.set(id, sizes);
+      return null;
+    }
+    progress.delete(id);
+    const result: DocPageSizesResult = { docId: payload.docId, sizes };
+    return { id, action, success: true, result };
+  } catch (err: unknown) {
+    progress.delete(id);
+    return { id, action, success: false, error: serializeError(err) };
+  }
+}
+
+export interface WorkerDispatcherOptions {
+  /** Time budget of one DOC_PAGE_SIZES slice (default PAGE_SIZES_SLICE_MS) */
+  pageSizesSliceMs?: number;
+}
+
+export function createWorkerDispatcher(post: ReplyPoster, options: WorkerDispatcherOptions = {}): WorkerDispatcher {
+  const sliceMs = options.pageSizesSliceMs ?? PAGE_SIZES_SLICE_MS;
   let inQueueOrRunning = 0;
+  const sizesProgress = new Map<string, PageSize[]>();
   const answer: ReplyPoster = (reply, transfers) => {
     inQueueOrRunning--;
     if (__ALLPDF_METRICS__ && metrics) metrics.workerInFlight = Math.max(0, metrics.workerInFlight - 1);
@@ -582,6 +660,7 @@ export function createWorkerDispatcher(post: ReplyPoster): WorkerDispatcher {
   const queue = new RequestQueue<WorkerRequestEnvelope>({
     onDrop: (request) => {
       if (__ALLPDF_METRICS__ && metrics) metrics.staleDropped++;
+      sizesProgress.delete(request.id);
       answer(staleReply(request));
     },
   });
@@ -594,8 +673,16 @@ export function createWorkerDispatcher(post: ReplyPoster): WorkerDispatcher {
       for (;;) {
         const request = queue.shift();
         if (!request) break;
-        const { reply, transfers } = await processWorkerRequest(request);
-        answer(reply, transfers);
+        if (request.action === 'DOC_PAGE_SIZES') {
+          const reply = await pageSizesSlice(request, sizesProgress, sliceMs);
+          if (reply) answer(reply);
+          else queue.push(queueEntry(request)); // more pages: after what came in meanwhile
+        } else {
+          const { reply, transfers } = await processWorkerRequest(request);
+          answer(reply, transfers);
+          // Work of the closed document queued since (e.g. the rest of its page sizes)
+          if (request.action === 'DOC_CLOSE') queue.dropDocument((request.payload as DocClosePayload).docId);
+        }
         // Let messages that arrived meanwhile into the queue before the next pick
         await yieldToEvents();
       }

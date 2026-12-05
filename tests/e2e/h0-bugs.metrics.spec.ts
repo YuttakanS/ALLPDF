@@ -306,3 +306,28 @@ test.describe('H2a render pipeline', () => {
     expect(durations).toEqual([]);
   });
 });
+
+test.describe('H2b worker pipeline', () => {
+  test('opening a 500-page file sends one page-size request; merging a file sends one more', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/');
+    await openViaInput(page, createSyntheticPdf({ pageCount: 500, label: 'SIZES' }), 'sizes.pdf');
+    await expect(toolbarPageCount(page)).toHaveText('/ 500', { timeout: 30_000 });
+    expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
+    const opened = await getMetrics(page);
+    test.info().annotations.push({ type: 'requests', description: JSON.stringify(opened.requestsByAction) });
+    expect(opened.requestsByAction.DOC_PAGE_SIZES).toBe(1);
+    expect(opened.requestsByAction.DOC_PAGE_SIZE).toBeUndefined();
+
+    await page.getByTestId('file-merge-input').setInputFiles({
+      name: 'more.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(docB()),
+    });
+    await expect(toolbarPageCount(page)).toHaveText('/ 505', { timeout: 30_000 });
+    expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
+    const merged = await getMetrics(page);
+    expect(merged.requestsByAction.DOC_PAGE_SIZES).toBe(2);
+    expect(merged.requestsByAction.DOC_PAGE_SIZE).toBeUndefined();
+  });
+});

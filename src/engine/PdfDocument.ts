@@ -86,6 +86,16 @@ export class PdfDocument {
   }
 
   /**
+   * Phase 1H / H2b: every page size in one request (until H2b: one request per page).
+   */
+  async pageSizes(): Promise<PageSize[]> {
+    if (this._isClosed) {
+      throw new Error(`Cannot get page sizes: document ${this._docId} has been closed.`);
+    }
+    return this._client.pageSizes(this._docId);
+  }
+
+  /**
    * Renders a fixed-size tile off-thread, returning an ImageBitmap (transferred).
    */
   async renderTile(
