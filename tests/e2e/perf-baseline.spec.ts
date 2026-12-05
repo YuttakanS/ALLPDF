@@ -2,6 +2,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 import {
   canvasBytes,
+  chooseFileLikeBrowser,
   fileChangeAt,
   getMetrics,
   installLongTaskObserver,
@@ -73,8 +74,9 @@ for (const pageCount of [100, 500]) {
     const openMetrics = await getMetrics(page, true);
     const open = {
       // Long tasks that contain the file <input> change event. Playwright's
-      // setInputFiles decodes the file inside the page, so this one scales with
-      // file size and is mostly test-harness cost, not app cost.
+      // setInputFiles decodes the file inside the page in that task: harness cost,
+      // measured in ADR-002 (97-101 ms of 137-140 ms for 500 pages; app code ~2 ms).
+      // The app's own open is in the `open-app-*` results below.
       longTasksAtFileInput: summarizeLongTasks(
         (await longTasksBetween(page, 0, openEnd)).filter(
           (t) => t0 !== null && t.startTime <= t0 && t.startTime + t.duration >= t0
@@ -173,6 +175,28 @@ test.describe('DPR 2', () => {
     const drawn = await waitForPageDrawn(page, 0, 60_000);
     const t0 = await fileChangeAt(page);
     await waitForWorkerIdle(page, IDLE_TIMEOUT_MS);
+    const openTiles = tileStats(await getMetrics(page, true));
+
+    // H2a: scroll through the document as in the DPR 1 test, then back to the top
+    const container = page.getByTestId('viewer-container');
+    const scrollStart = await now(page);
+    for (let i = 1; i <= 20; i++) {
+      await container.evaluate((el, f) => {
+        el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
+      }, i / 20);
+      await page.waitForTimeout(100);
+    }
+    const scrollIdle = await waitForWorkerIdle(page, IDLE_TIMEOUT_MS);
+    const scrollEnd = await now(page);
+    const scroll = {
+      idle: scrollIdle,
+      longTasks: summarizeLongTasks(await longTasksBetween(page, scrollStart, scrollEnd)),
+      tiles: tileStats(await getMetrics(page, true)),
+    };
+    await container.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await waitForWorkerIdle(page, IDLE_TIMEOUT_MS);
     await getMetrics(page, true);
 
     const zoomStart = await now(page);
@@ -189,6 +213,8 @@ test.describe('DPR 2', () => {
       dpr: await page.evaluate(() => window.devicePixelRatio),
       firstPageCompleteMs:
         t0 !== null && drawn.completeAt !== null ? Math.round(drawn.completeAt - t0) : null,
+      open: { tiles: openTiles },
+      scroll,
       zoom: {
         display: await page.getByTestId('zoom-display').innerText(),
         idle: zoomIdle,
@@ -201,3 +227,30 @@ test.describe('DPR 2', () => {
     expect(await page.getByTestId('zoom-display').innerText()).toBe('400%');
   });
 });
+
+// H2a: the app's own open, without Playwright's in-page file decoding (ADR-002)
+for (const pageCount of [100, 500]) {
+  test(`open-app: ${pageCount} pages, file handed over like a browser`, async ({ page }, testInfo) => {
+    test.setTimeout(300_000);
+    const pdf = createSyntheticPdf({ pageCount, content: true, label: `PERF-${pageCount}` });
+    await installLongTaskObserver(page);
+    await page.goto('/');
+    await expect(page.getByTestId('file-input')).toBeAttached();
+    await chooseFileLikeBrowser(page, pdf, `perf-app-${pageCount}.pdf`);
+    await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toBeVisible({
+      timeout: 30_000,
+    });
+    const drawn = await waitForPageDrawn(page, 0, 60_000);
+    const t0 = await fileChangeAt(page);
+    const idle = await waitForWorkerIdle(page, IDLE_TIMEOUT_MS);
+    const end = await now(page);
+    await report(testInfo, `open-app-${pageCount}`, {
+      pageCount,
+      longTasks: summarizeLongTasks(await longTasksBetween(page, t0 ?? 0, end)),
+      firstPageCompleteMs: t0 !== null && drawn.completeAt !== null ? Math.round(drawn.completeAt - t0) : null,
+      idle,
+      tiles: tileStats(await getMetrics(page, true)),
+    });
+    expect(drawn.completeAt).not.toBeNull();
+  });
+}
