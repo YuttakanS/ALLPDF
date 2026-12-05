@@ -96,13 +96,12 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [store, commands]);
 
-  // Do not remove this guard: two values have two sources on purpose (H1a review).
-  // - `session` lives in the store and, as a copy, in App's React state. App keeps the
-  //   copy because a useSyncExternalStore update renders synchronously; mounting the
-  //   viewer that way made a ~55 ms long task inside the file-open continuation
-  //   (viewer.spec.ts:75). App's copy is therefore updated one React task later.
-  // - `tileRenderCount` lives in the store and in React state (TileCounter, and the
-  //   page list's tile tick in ViewerViewport) so finished tiles re-render in batches.
+  // Do not remove this guard: `session` has two sources on purpose (H1a review).
+  // It lives in the store and, as a copy, in App's React state. App keeps the copy
+  // because a useSyncExternalStore update renders synchronously; mounting the viewer
+  // that way made a ~55 ms long task inside the file-open continuation
+  // (viewer.spec.ts:75). App's copy is therefore updated one React task later.
+  // (Until H2a `tileRenderCount` also had a React-state copy; it is store-only now.)
   // Between the store switching to a new session and App remounting the viewer, this
   // instance (keyed by the old session) would read the new session from the store.
   // Rendering nothing in that gap keeps it from showing or requesting the new pages.
