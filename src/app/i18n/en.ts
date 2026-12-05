@@ -113,6 +113,12 @@ export const en: Record<TranslationKey, string> = {
   'dropzone.choose': 'Choose a PDF file',
   'open.notPdf': 'The dropped file is not a PDF, so it was not opened.',
   'open.extraFilesIgnored': 'Opened only "{name}". {count} other file(s) were not opened (one file at a time).',
+  'app.title': 'ALLPDF - Thai-first PDF Web Toolkit',
+  'app.tagline': 'Processed 100% in your browser',
+  'app.isolated': 'Isolated:',
+  'app.open': 'Open PDF',
+  'app.demo100': '100-page demo',
+  'app.loading': 'Opening document...',
   'open.dismiss': 'Dismiss',
 
   // Password dialog (Phase 1H / H1b)

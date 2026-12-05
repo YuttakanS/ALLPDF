@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react';
 
 export interface ProgressIndicatorProps {
   isLoading: boolean;
-  message?: string;
+  message: string;
   delayMs?: number; // default 500ms
 }
 
 export const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({
   isLoading,
-  message = 'กำลังประมวลผล...',
+  message,
   delayMs = 500,
 }) => {
   const [visible, setVisible] = useState(false);

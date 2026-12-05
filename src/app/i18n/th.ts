@@ -111,6 +111,12 @@ export const th = {
   'dropzone.choose': 'เลือกไฟล์ PDF',
   'open.notPdf': 'ไฟล์ที่วางไม่ใช่ PDF จึงไม่ได้เปิด',
   'open.extraFilesIgnored': 'เปิดเฉพาะ "{name}" อีก {count} ไฟล์ไม่ได้เปิด (เปิดได้ครั้งละหนึ่งไฟล์)',
+  'app.title': 'ALLPDF - Thai-first PDF Web Toolkit',
+  'app.tagline': 'ประมวลผลบนเบราว์เซอร์ 100%',
+  'app.isolated': 'Isolated:',
+  'app.open': 'เปิดไฟล์ PDF',
+  'app.demo100': 'ตัวอย่าง 100 หน้า',
+  'app.loading': 'กำลังเปิดเอกสาร...',
   'open.dismiss': 'ปิดข้อความ',
 
   // Password dialog (Phase 1H / H1b)

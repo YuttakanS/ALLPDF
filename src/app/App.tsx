@@ -170,10 +170,10 @@ export const AppContent: React.FC = () => {
         }}
       >
         <div>
-          <h1 style={{ margin: 0, fontSize: '1.25rem' }}>ALLPDF - Thai-first PDF Web Toolkit</h1>
+          <h1 style={{ margin: 0, fontSize: '1.25rem' }}>{t('app.title')}</h1>
           <span style={{ fontSize: '0.8rem', opacity: 0.9 }}>
-            ประมวลผลบนเบราว์เซอร์ 100% | Isolated:{' '}
-            <span data-testid="cross-origin-isolated-status">{isIsolated ? 'true' : 'false'}</span>
+            {t('app.tagline')} | {t('app.isolated')}{' '}
+            <span data-testid="cross-origin-isolated-status">{String(isIsolated)}</span>
           </span>
         </div>
 
@@ -199,7 +199,7 @@ export const AppContent: React.FC = () => {
               fontSize: '0.9rem',
             }}
           >
-            เปิดไฟล์ PDF (Open)
+            {t('app.open')}
           </label>
 
           <button
@@ -215,7 +215,7 @@ export const AppContent: React.FC = () => {
               fontSize: '0.9rem',
             }}
           >
-            100-Page Demo
+            {t('app.demo100')}
           </button>
         </div>
       </header>
@@ -223,14 +223,26 @@ export const AppContent: React.FC = () => {
       {errorMsg && (
         <div
           data-testid="error-toast"
+          role="alert"
           style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
             padding: '10px 20px',
             backgroundColor: '#d93025',
             color: '#fff',
             fontWeight: 500,
           }}
         >
-          {errorMsg}
+          <span>{errorMsg}</span>
+          <button
+            onClick={() => opener.dismissError()}
+            data-testid="error-toast-close"
+            aria-label={t('open.dismiss')}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
+          >
+            <Icon name="close" />
+          </button>
         </div>
       )}
 
@@ -281,7 +293,7 @@ export const AppContent: React.FC = () => {
             color: '#555',
           }}
         >
-          กำลังเปิดเอกสาร... (Loading document...)
+          {t('app.loading')}
         </div>
       )}
 
