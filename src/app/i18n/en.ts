@@ -80,4 +80,12 @@ export const en: Record<TranslationKey, string> = {
   // Progress & Warnings
   'progress.loading': 'Processing...',
   'warning.prefix': '⚠️ Warning:',
+
+  // Errors (Phase 1H / H1b: one message per error code in src/shared/errors.ts)
+  'error.EncryptedNeedsPassword': 'This file is password-protected. Enter the password to open it.',
+  'error.WrongPassword': 'Incorrect password. Try again.',
+  'error.CorruptFile': 'Cannot open the file. It may be damaged or not a PDF.',
+  'error.TooLarge': 'The file is too large ({size} MB). The maximum is {max} MB.',
+  'error.Unsupported': 'This file uses features that are not supported yet.',
+  'error.InternalError': 'Something went wrong. Please try again.',
 };

@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { I18nProvider } from './i18n';
+import { errorMessage } from './errors/error-messages';
+import { I18nProvider, useI18n } from './i18n';
 import { DocumentOpener, type OpenerState } from './state/document-opener';
 import { SessionStore, SessionStoreContext } from './state/session-store';
 import { PdfViewer } from './viewer';
 
 export const AppContent: React.FC = () => {
+  const { t } = useI18n();
   const [isIsolated, setIsIsolated] = useState<boolean>(false);
   const [store] = useState(() => new SessionStore());
   // Only App mirrors the session into React state; components inside the viewer read
@@ -24,12 +26,8 @@ export const AppContent: React.FC = () => {
     return opener.subscribe(() => setOpenState(opener.getState()));
   }, [opener]);
   const isLoading = openState.status === 'loading';
-  const errorMsg =
-    openState.status === 'error'
-      ? openState.error instanceof Error
-        ? openState.error.message
-        : String(openState.error)
-      : null;
+  const errorMsg = openState.status === 'error' ? errorMessage(openState.error, t) : null;
+
 
   // Every opened file starts a new session: the store ends the old one (page model,
   // selection, undo history, tile and thumbnail caches) and closes all of its

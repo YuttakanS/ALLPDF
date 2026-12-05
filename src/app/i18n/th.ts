@@ -78,6 +78,14 @@ export const th = {
   // Progress & Warnings
   'progress.loading': 'กำลังประมวลผล...',
   'warning.prefix': '⚠️ ข้อควรระวัง:',
+
+  // Errors (Phase 1H / H1b: one message per error code in src/shared/errors.ts)
+  'error.EncryptedNeedsPassword': 'ไฟล์นี้ตั้งรหัสผ่านไว้ ต้องใส่รหัสผ่านจึงจะเปิดได้',
+  'error.WrongPassword': 'รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง',
+  'error.CorruptFile': 'เปิดไฟล์ไม่ได้ ไฟล์อาจเสียหายหรือไม่ใช่ PDF',
+  'error.TooLarge': 'ไฟล์ใหญ่เกินไป ({size} MB) ขนาดสูงสุดคือ {max} MB',
+  'error.Unsupported': 'ไฟล์นี้ใช้รูปแบบที่ยังไม่รองรับ',
+  'error.InternalError': 'เกิดข้อผิดพลาดที่ไม่คาดคิด ลองใหม่อีกครั้ง',
 };
 
 export type TranslationKey = keyof typeof th;
