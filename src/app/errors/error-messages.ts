@@ -26,13 +26,16 @@ export function errorCodeOf(err: unknown): ErrorCode {
   return 'InternalError';
 }
 
-const toMb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
+const MB = 1024 * 1024;
+const toMb = (bytes: number) => (bytes / MB).toFixed(1);
+/** Rounded up, so a file just over the ceiling never reads as large as the ceiling */
+const toMbUp = (bytes: number) => (Math.ceil((bytes / MB) * 10) / 10).toFixed(1);
 
 /** Localized message for a thrown value. */
 export function errorMessage(err: unknown, t: Translate): string {
   const code = errorCodeOf(err);
   if (code === 'TooLarge' && err instanceof TooLargeError) {
-    return t(ERROR_MESSAGE_KEYS.TooLarge, { size: toMb(err.actualBytes), max: toMb(err.maxBytes) });
+    return t(ERROR_MESSAGE_KEYS.TooLarge, { size: toMbUp(err.actualBytes), max: toMb(err.maxBytes) });
   }
   return t(ERROR_MESSAGE_KEYS[code]);
 }

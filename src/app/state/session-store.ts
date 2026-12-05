@@ -1,7 +1,8 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { PdfDocument } from '../../engine';
 import { PageListModel } from '../../engine/page-model';
-import type { ExportWarning, PageSize } from '../../shared/protocol';
+import type { PageSize } from '../../shared/protocol';
+import type { ShownExportWarning } from '../errors/export-warnings';
 import {
   DEFAULT_ZOOM,
   FIT_PAGE_MARGIN,
@@ -85,7 +86,7 @@ export interface ViewerState {
   showSidebar: boolean;
   showSplitDialog: boolean;
   showHelpDialog: boolean;
-  exportWarnings: ExportWarning[] | null;
+  exportWarnings: ShownExportWarning[] | null;
   toasts: ToastItem[];
   isBusy: boolean;
   busyMessage: string;
@@ -142,6 +143,8 @@ export class SessionStore {
   private scrollContainer: HTMLElement | null = null;
   /** Scroll position asked for by the last zoom, until the viewport applies it */
   private pendingScroll: { top: number; centerX: number } | null = null;
+  /** Bytes of files being merged right now (see reserveBytes) */
+  private reservedBytes = 0;
   /** H3: documents of the session that the page model has referred to at some time */
   private readonly attachedDocs = new Set<string>();
 
@@ -335,9 +338,45 @@ export class SessionStore {
     });
   }
 
-  /** H3: bytes of the files open in the session (documents closed since do not count). */
+  /**
+   * Takes a merged document out of the session again and closes it: for a file that
+   * was registered but could not be added (its page sizes cannot be read).
+   */
+  unregisterDocument(doc: PdfDocument): void {
+    if (this.state.docs.get(doc.docId) === doc) {
+      const docs = new Map(this.state.docs);
+      docs.delete(doc.docId);
+      const { [doc.docId]: _gone, ...docMeta } = this.state.docMeta;
+      const prefix = `${doc.docId}:`;
+      this.setState({
+        docs,
+        docMeta,
+        pageSizes: new Map([...this.state.pageSizes].filter(([key]) => !key.startsWith(prefix))),
+      });
+      this.attachedDocs.delete(doc.docId);
+    }
+    doc.close().catch((err: unknown) => console.error('Failed to close PDF document:', err));
+  }
+
+  /**
+   * Counts `bytes` against the session ceiling while a file is being read and opened
+   * (it is registered only after that). Returns the function that ends the hold.
+   */
+  reserveBytes(bytes: number): () => void {
+    this.reservedBytes += bytes;
+    let held = true;
+    return () => {
+      if (held) this.reservedBytes -= bytes;
+      held = false;
+    };
+  }
+
+  /**
+   * H3: bytes of the files open in the session (documents closed since do not count)
+   * plus the files being merged right now.
+   */
   sessionBytes(): number {
-    let total = 0;
+    let total = this.reservedBytes;
     for (const meta of Object.values(this.state.docMeta)) total += meta.bytes ?? 0;
     return total;
   }
@@ -554,7 +593,7 @@ export class SessionStore {
     this.setState(busyMessage === undefined ? { isBusy } : { isBusy, busyMessage });
   }
 
-  setExportWarnings(warnings: ExportWarning[] | null): void {
+  setExportWarnings(warnings: ShownExportWarning[] | null): void {
     this.setState({ exportWarnings: warnings });
   }
 

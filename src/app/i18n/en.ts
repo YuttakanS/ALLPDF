@@ -76,6 +76,7 @@ export const en: Record<TranslationKey, string> = {
   'toast.totalTooLarge':
     '"{name}" was not added: the open files together would be larger than {max} MB. Remove a document you do not need, or open this file on its own.',
   'toast.mergeFailed': '"{name}" was not added: {reason}',
+  'toast.mergeStopped': 'Merge failed: {reason}',
   'toast.mergeNotPdf': '"{name}" was not added: it is not a PDF file',
   'toast.exportFailed': 'Export failed: {reason}',
   'toast.exportNoPages': 'There is no page to export. Press Undo to bring deleted pages back.',

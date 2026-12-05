@@ -6,6 +6,7 @@ import { createViewerCommands, defaultViewerCommandDeps } from '../../src/app/st
 import { DocumentOpener } from '../../src/app/state/document-opener';
 import { MAX_FILE_BYTES, MAX_SESSION_BYTES } from '../../src/shared/limits';
 import { TooLargeError } from '../../src/shared/errors';
+import { errorMessage } from '../../src/app/errors/error-messages';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 import { NodeWorkerTransport } from '../helpers/test-transport';
 
@@ -133,5 +134,57 @@ describe('H3: size ceilings', () => {
     const size = bytes.byteLength;
     await opener.open({ name: 'a.pdf', size, read: async () => bytes });
     expect(store.sessionBytes()).toBe(size);
+  });
+
+  it('review: exactly at a ceiling is allowed, one byte over is refused', async () => {
+    const store = newStore();
+    await store.openSession(await PdfDocument.open(pdfBytes(1, 48), { client }), 'a.pdf', { bytes: 200 * MB });
+    const commands = createViewerCommands(store, t);
+    const sized = (name: string, size: number, seed: number) => {
+      const f = new File([pdfBytes(1, seed)], name, { type: 'application/pdf' });
+      Object.defineProperty(f, 'size', { value: size });
+      return f;
+    };
+    // 200 MB + 1 byte: over the file ceiling
+    const overFile = hugeFile('over-file.pdf', MAX_FILE_BYTES + 1);
+    // 200 + 200 MB - 1 byte, then 1 byte... a 1-byte PDF does not exist: 200 MB - 1, then over by 2
+    await commands.addFiles([overFile.file, sized('b.pdf', MAX_FILE_BYTES - 1, 49)]);
+    expect(overFile.arrayBuffer).not.toHaveBeenCalled();
+    expect(store.sessionBytes()).toBe(MAX_SESSION_BYTES - 1);
+    const overTotal = hugeFile('over-total.pdf', 2);
+    await commands.addFiles([overTotal.file]);
+    expect(overTotal.arrayBuffer).not.toHaveBeenCalled();
+    // Exactly 400 MB in all: allowed
+    await commands.addFiles([sized('c.pdf', 1, 50)]);
+    expect(store.sessionBytes()).toBe(MAX_SESSION_BYTES);
+    expect(store.getState().toasts.filter((x) => x.type === 'warning').map((x) => x.message)).toEqual([
+      'toast.fileTooLarge',
+      'toast.totalTooLarge',
+    ]);
+  });
+
+  it('review: two merges at the same time cannot pass 400 MB together', async () => {
+    const store = newStore();
+    await store.openSession(await PdfDocument.open(pdfBytes(1, 51), { client }), 'a.pdf', { bytes: 150 * MB });
+    const commands = createViewerCommands(store, t);
+    const slow = (name: string, seed: number) => {
+      const f = new File([pdfBytes(1, seed)], name, { type: 'application/pdf' });
+      Object.defineProperty(f, 'size', { value: 190 * MB });
+      return f;
+    };
+    // The second starts while the first is still reading its file
+    await Promise.all([commands.addFiles([slow('b.pdf', 52)]), commands.addFiles([slow('c.pdf', 53)])]);
+    expect(store.getState().docs.size).toBe(2);
+    expect(store.sessionBytes()).toBe(340 * MB);
+    expect(store.getState().toasts.filter((x) => x.type === 'warning').map((x) => x.message)).toEqual([
+      'toast.totalTooLarge',
+    ]);
+  });
+
+  it('review: the TooLarge message of a file just over the ceiling does not show the same two sizes', () => {
+    const text = errorMessage(new TooLargeError(MAX_FILE_BYTES + 3000, MAX_FILE_BYTES), (key, params) =>
+      `${key} ${params?.size} ${params?.max}`
+    );
+    expect(text).toBe('error.TooLarge 200.1 200.0');
   });
 });

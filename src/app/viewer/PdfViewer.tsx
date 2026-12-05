@@ -39,7 +39,6 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
   const showSplitDialog = useSessionSelector((s) => s.showSplitDialog);
   const showHelpDialog = useSessionSelector((s) => s.showHelpDialog);
   const exportWarnings = useSessionSelector((s) => s.exportWarnings);
-  const docMeta = useSessionSelector((s) => s.docMeta);
   const toasts = useSessionSelector((s) => s.toasts);
   const isBusy = useSessionSelector((s) => s.isBusy);
   const busyMessage = useSessionSelector((s) => s.busyMessage);
@@ -198,7 +197,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
         >
           <span>
             <Icon name="warning" /> {t('warning.prefix')}{' '}
-            {exportWarnings.map((w) => exportWarningText(w, docMeta, t)).join(' | ')}
+            {exportWarnings.map((w) => exportWarningText(w, t)).join(' | ')}
           </span>
           <button
             onClick={() => store.setExportWarnings(null)}

@@ -14,10 +14,14 @@ export const EXPORT_WARNING_KEYS: Readonly<Record<ExportWarning['code'], Transla
 
 type Translate = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
-export function exportWarningText(
-  warning: ExportWarning,
-  docMeta: Readonly<Record<string, { name: string | null } | undefined>>,
-  t: Translate
-): string {
-  return t(EXPORT_WARNING_KEYS[warning.code], { name: docMeta[warning.docId]?.name ?? t('doc.untitled') });
+/**
+ * A warning as the session keeps it: with the file name of its document, taken when
+ * the export ran. The document may be closed while the banner is still shown (H3).
+ */
+export interface ShownExportWarning extends ExportWarning {
+  name: string | null;
+}
+
+export function exportWarningText(warning: ShownExportWarning, t: Translate): string {
+  return t(EXPORT_WARNING_KEYS[warning.code], { name: warning.name ?? t('doc.untitled') });
 }

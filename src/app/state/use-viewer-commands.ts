@@ -133,6 +133,9 @@ export function createViewerCommands(
             continue;
           }
           let newDoc: PdfDocument;
+          // Counted against the ceiling from now on, so a second merge started
+          // meanwhile sees this file (it is registered only once it is open)
+          const release = store.reserveBytes(file.size);
           try {
             const buffer = await file.arrayBuffer();
             if (!live()) return;
@@ -143,6 +146,8 @@ export function createViewerCommands(
             console.error('Failed to open PDF for merge:', err);
             store.showToast(t('toast.mergeFailed', { name: file.name, reason: errorMessage(err, t) }), 'error');
             continue;
+          } finally {
+            release();
           }
           if (!live()) {
             // A new file replaced this session while the merge was loading
@@ -150,7 +155,18 @@ export function createViewerCommands(
             return;
           }
           store.registerDocument(newDoc, file.name, file.size);
-          await store.loadDocSizes(newDoc);
+          try {
+            await store.loadDocSizes(newDoc);
+          } catch (err) {
+            // Review of H3 + H4: a file whose pages cannot be measured is not added.
+            // It leaves the session again (closed, no bytes counted) and the user
+            // is told which file; the files after it still merge
+            if (!live()) return;
+            console.error('Failed to read page sizes for merge:', err);
+            store.unregisterDocument(newDoc);
+            store.showToast(t('toast.mergeFailed', { name: file.name, reason: errorMessage(err, t) }), 'error');
+            continue;
+          }
           // Once registered, the document belongs to the session and closes with it
           if (!live()) return;
           session.pageModel.addDocumentPages(newDoc.docId, newDoc.pageCount);
@@ -159,7 +175,7 @@ export function createViewerCommands(
       } catch (err) {
         if (live()) {
           console.error('Failed to merge:', err);
-          store.showToast(t('toast.mergeFailed', { name: '', reason: errorMessage(err, t) }), 'error');
+          store.showToast(t('toast.mergeStopped', { reason: errorMessage(err, t) }), 'error');
         }
       } finally {
         if (live()) store.setBusy(false);
@@ -222,12 +238,17 @@ export function createViewerCommands(
           if (store.session) store.showToast(t('toast.exportCancelled', { name }), 'warning');
           return;
         }
-        store.setExportWarnings(result.warnings && result.warnings.length > 0 ? result.warnings : null);
+        // The file names are taken now: a document may be closed while the banner shows
+        const docMeta = store.getState().docMeta;
+        const warnings = (result.warnings ?? []).map((w) => ({ ...w, name: docMeta[w.docId]?.name ?? null }));
+        store.setExportWarnings(warnings.length > 0 ? warnings : null);
         await deps.saveExport(result.buffer, exportFileName(sourceName, t));
         // H1b.1: the save (e.g. the browser's save dialog) may outlast the session
         if (live()) store.showToast(t('toast.exportSuccess'), 'success');
       } catch (err) {
-        if (live()) {
+        // The user closed the save dialog: not a failure, nothing to say
+        const cancelled = (err as { name?: unknown } | null)?.name === 'AbortError';
+        if (live() && !cancelled) {
           console.error('Failed to export PDF:', err);
           store.showToast(t('toast.exportFailed', { reason: errorMessage(err, t) }), 'error');
         }

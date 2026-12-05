@@ -42,16 +42,15 @@ describe('H4: export warnings', () => {
   });
 
   it('the text names the file in the current language and never shows the document id', () => {
-    const warning = { code: 'OUTLINES_DROPPED' as const, docId: 'doc_1765000000000_ab12cd3' };
-    const meta = { doc_1765000000000_ab12cd3: { name: 'รายงาน.pdf', pageCount: 2 } };
-    const thText = exportWarningText(warning, meta, translator(th));
-    const enText = exportWarningText(warning, meta, translator(en));
+    const warning = { code: 'OUTLINES_DROPPED' as const, docId: 'doc_1765000000000_ab12cd3', name: 'รายงาน.pdf' };
+    const thText = exportWarningText(warning, translator(th));
+    const enText = exportWarningText(warning, translator(en));
     for (const text of [thText, enText]) {
       expect(text).toContain('รายงาน.pdf');
       expect(text).not.toContain('doc_1765');
     }
     expect(thText).not.toBe(enText);
     // A document without a file name gets the generic label
-    expect(exportWarningText(warning, {}, translator(en))).toContain(en['doc.untitled']);
+    expect(exportWarningText({ ...warning, name: null }, translator(en))).toContain(en['doc.untitled']);
   });
 });

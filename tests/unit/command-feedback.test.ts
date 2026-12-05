@@ -12,6 +12,7 @@ import { th } from '../../src/app/i18n/th';
 import { en } from '../../src/app/i18n/en';
 import type { TranslationKey } from '../../src/app/i18n';
 import { CorruptFileError } from '../../src/shared/errors';
+import { exportWarningText } from '../../src/app/errors/export-warnings';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 import { NodeWorkerTransport } from '../helpers/test-transport';
 
@@ -214,5 +215,80 @@ describe('H4: a command dropped because another file was opened says so', () => 
     release();
     await exporting;
     expect(store.getState().toasts).toEqual([]);
+  });
+});
+
+describe('H3 + H4 review', () => {
+  it('export: cancelling the save dialog (AbortError) is not an error: no toast', async () => {
+    const store = await sessionOf('a.pdf', 83);
+    const deps: ViewerCommandDeps = {
+      ...defaultViewerCommandDeps,
+      saveExport: async () => {
+        throw new DOMException('The user aborted a request.', 'AbortError');
+      },
+    };
+    await createViewerCommands(store, tTh, deps).exportPdf();
+    expect(store.getState().toasts).toEqual([]);
+    expect(store.getState().isBusy).toBe(false);
+  });
+
+  it('merge: a file whose page sizes cannot be read is refused by name, leaves nothing behind, and the next file still merges', async () => {
+    const store = await sessionOf('a.pdf', 84);
+    const bytesBefore = store.sessionBytes();
+    let bad: PdfDocument | null = null;
+    const deps: ViewerCommandDeps = {
+      ...defaultViewerCommandDeps,
+      openMergeDocument: async (buffer, primary) => {
+        const doc = await defaultViewerCommandDeps.openMergeDocument(buffer, primary);
+        if (!bad) {
+          bad = doc;
+          doc.pageSizes = async () => {
+            throw new CorruptFileError('page tree');
+          };
+        }
+        return doc;
+      },
+    };
+    await createViewerCommands(store, tTh, deps).addFiles([
+      pdfFile(pdfBytes(2, 85), 'หน้าเสีย.pdf'),
+      pdfFile(pdfBytes(2, 86), 'ดี.pdf'),
+    ]);
+
+    const toasts = toastsOf(store);
+    expect(toasts[0]).toEqual(['error', tTh('toast.mergeFailed', { name: 'หน้าเสีย.pdf', reason: th['error.CorruptFile'] })]);
+    expect(toasts[1]![0]).toBe('success');
+    expect(selectActivePageCount(store.getState())).toBe(5);
+    // The refused document is closed and gone from the session: no bytes, no sizes
+    expect(bad!.isClosed).toBe(true);
+    expect(store.getState().docs.has(bad!.docId)).toBe(false);
+    expect(store.getState().docMeta[bad!.docId]).toBeUndefined();
+    expect([...store.getState().pageSizes.keys()].some((k) => k.startsWith(bad!.docId))).toBe(false);
+    expect(store.sessionBytes()).toBe(bytesBefore + pdfBytes(2, 86).byteLength);
+  });
+
+  it('export warning keeps the file name after that document was closed', async () => {
+    const store = await sessionOf('a.pdf', 87);
+    const session = store.session!;
+    const merged = await PdfDocument.open(pdfBytes(1, 88), { client });
+    store.registerDocument(merged, 'มีสารบัญ.pdf');
+    await store.loadDocSizes(merged);
+    session.pageModel.addDocumentPages(merged.docId, 1);
+    const deps: ViewerCommandDeps = {
+      ...defaultViewerCommandDeps,
+      exportPages: async () => ({
+        buffer: new ArrayBuffer(8),
+        warnings: [{ code: 'OUTLINES_DROPPED', docId: merged.docId }],
+      }),
+      saveExport: async () => undefined,
+    };
+    await createViewerCommands(store, tTh, deps).exportPdf();
+    const textNow = () => store.getState().exportWarnings!.map((w) => exportWarningText(w, tTh));
+    expect(textNow()[0]).toContain('มีสารบัญ.pdf');
+
+    // Undo the merge, then an edit drops the redo step: the merged document is closed
+    session.pageModel.undo();
+    session.pageModel.rotatePages([session.pageModel.getActivePages()[0]!.id], 90);
+    expect(store.getState().docMeta[merged.docId]).toBeUndefined();
+    expect(textNow()[0]).toContain('มีสารบัญ.pdf');
   });
 });

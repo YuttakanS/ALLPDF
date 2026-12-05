@@ -74,6 +74,7 @@ export const th = {
   'toast.totalTooLarge':
     'ไม่ได้เพิ่ม "{name}": ไฟล์ที่เปิดอยู่รวมกันจะเกิน {max} MB ลองลบเอกสารที่ไม่ใช้ออก หรือเปิดไฟล์นี้แยกต่างหาก',
   'toast.mergeFailed': 'ไม่ได้เพิ่ม "{name}": {reason}',
+  'toast.mergeStopped': 'รวมไฟล์ไม่สำเร็จ: {reason}',
   'toast.mergeNotPdf': 'ไม่ได้เพิ่ม "{name}": ไม่ใช่ไฟล์ PDF',
   'toast.exportFailed': 'ส่งออกไม่สำเร็จ: {reason}',
   'toast.exportNoPages': 'ไม่มีหน้าให้ส่งออก กด "ย้อนกลับ" เพื่อกู้หน้าที่ลบ',
