@@ -1157,7 +1157,7 @@ Commit `73772db`.
 ### Criteria
 | Criterion | Result | Evidence |
 |---|---|---|
-| Running the script again gives the same files | Pass | `tests/unit/corpus.test.ts`: a fresh build equals the 12 committed files byte for byte and the committed manifest; a second build in the same process gives the same hashes. Also run twice from the command line and compared |
+| Running the script again gives the same files | Pass | `tests/unit/corpus.test.ts`: a fresh build equals the committed files (13 since the exit gate) byte for byte and the committed manifest; a second build in the same process gives the same hashes. Also run twice from the command line and compared |
 | Every file has an entry in MANIFEST | Pass | same test: the PDFs in the folder and the manifest's list are the same set; each entry has a source, a license and the answer text |
 
 ### The files (`test-corpus/public`, 741 kB together)
@@ -1226,3 +1226,38 @@ Independent reviewer (a separate agent, read only) on `f15bd60..a6e0e63`. It ran
 
 ### Results after the fixes
 `pnpm check`: prettier, lint, typecheck, unit 194 / 194. e2e 90 / 90. `node scripts/build-corpus.ts` leaves the tree unchanged.
+
+## Phase 1H: exit gate (`branch: phase-1h`)
+
+PLAN: "the shared performance targets pass with a corpus that has content, no bug left from the check list, offline works".
+
+### Performance targets on corpus files
+`tests/e2e/exit-gate.metrics.spec.ts` (metrics build, Chromium, this machine, no CPU throttling). The corpus got `thai-100-pages.pdf` for this (100 A4 pages of Thai text, embedded subset font, portrait and landscape in turn): it had no file with both content and many pages.
+
+| Target | `thai-100-pages.pdf` | `pages-2000.pdf` | `mixed-sizes.pdf` |
+|---|---|---|---|
+| First page within 2 s | 126 ms | 123 ms | 130 ms |
+| No long task over 50 ms while scrolling and zooming (to 400 %) | none | none | none |
+| Renders per visible tile at most 1.1 (open / scroll / zoom to 250 %) | 1.0 / 1.0 / 1.0 | 1.0 / 1.0 / 1.0 | 1.0 / 1.0 / 1.0 |
+| Canvas backing store at most 256 MB (250 % / 400 %) | 18 / 31 MB | 18 / 31 MB | 28 / 47 MB |
+
+Other targets, where they are checked:
+| Target | Evidence |
+|---|---|
+| Tile cache at most 128 MB | a fixed ceiling in `tile-cache.ts` (`TILE_CACHE_BYTES`), unit tested |
+| 200 MB per file / 400 MB in all, with a polite message | H3: `limits.ts`, unit tests and `command-feedback` tests |
+| Initial JS at most 250 kB gzip (without WASM) | build output: `index` 102.35 kB gzip, `pdf.worker` about 4 kB |
+| No request to another origin | `csp.spec.ts` and the CSP `connect-src 'self'` |
+
+### Bugs from the check list
+The H0 list has no `test.fail` marker left (`h0-bugs.metrics.spec.ts`, since H4). Review findings of H0 to H7 are fixed or recorded with a reason in the review sections above.
+
+### Offline
+`offline.spec.ts`: a reload with the server stopped opens a PDF, also when the first visit never had the service worker in control.
+
+### Limits of this measurement
+- One machine, one browser (Chromium), no CPU throttling here. At CPU 4x `viewer.spec.ts` passes 5 / 5; at 6x the first scroll jump has tasks of 51 to 57 ms (H3 log).
+- The corpus pages are text on white paper. No file with large pictures or heavy vector drawings is in the corpus, so render time per tile is far below what a scanned book gives. `thai-scanned.pdf` is one page.
+- The first-page time is from the file input's change event to "no tile of page 1 missing", not to the browser's paint.
+
+**Result: Phase 1H exit gate passed.** Open for the owner: the two decisions in "H5 + H6 + H7: review round 1".
