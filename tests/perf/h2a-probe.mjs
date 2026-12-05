@@ -48,13 +48,17 @@ const HIDE_CSS = {
 };
 
 const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
-const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, label: `PERF-${pages}` }));
+const pdf = Buffer.from(
+  createSyntheticPdf({ pageCount: pages, content: true, label: `PERF-${pages}` })
+);
 
 async function waitIdle(page, timeoutMs = 120_000, quietMs = 600) {
   const start = Date.now();
   let quietSince = null;
   while (Date.now() - start < timeoutMs) {
-    const pending = await page.evaluate(async () => (await window.__ALLPDF_DEBUG__.metrics()).clientPending);
+    const pending = await page.evaluate(
+      async () => (await window.__ALLPDF_DEBUG__.metrics()).clientPending
+    );
     if (pending <= 1) {
       quietSince ??= Date.now();
       if (Date.now() - quietSince >= quietMs) return true;
@@ -80,8 +84,12 @@ function tileStats(m) {
 async function collect(page) {
   const renders = await page.evaluate(() => window.__ALLPDF_DEBUG__.renders(true));
   const metrics = await page.evaluate(() => window.__ALLPDF_DEBUG__.metrics(true));
-  const tile = Object.fromEntries(Object.entries(renders).filter(([k]) => k.startsWith('tile') || k.startsWith('sched')));
-  const components = Object.fromEntries(Object.entries(renders).filter(([k]) => !k.startsWith('tile') && !k.startsWith('sched')));
+  const tile = Object.fromEntries(
+    Object.entries(renders).filter(([k]) => k.startsWith('tile') || k.startsWith('sched'))
+  );
+  const components = Object.fromEntries(
+    Object.entries(renders).filter(([k]) => !k.startsWith('tile') && !k.startsWith('sched'))
+  );
   // H2a scheduler counters and tiles still missing on mounted pages (after H2a only)
   const sched = await page.evaluate(() => window.__ALLPDF_DEBUG__.tiles?.(true) ?? null);
   const scheduler = sched
@@ -92,22 +100,32 @@ async function collect(page) {
 
 for (let run = 1; run <= runs; run++) {
   const browser = await chromium.launch();
-  const context = await browser.newContext({ ...devices['Desktop Chrome'], deviceScaleFactor: dpr });
+  const context = await browser.newContext({
+    ...devices['Desktop Chrome'],
+    deviceScaleFactor: dpr,
+  });
   const page = await context.newPage();
   if (hide.length > 0) {
-    await page.addInitScript((css) => {
-      document.addEventListener('DOMContentLoaded', () => {
-        const style = document.createElement('style');
-        style.textContent = css;
-        document.head.appendChild(style);
-      });
-    }, hide.map((h) => HIDE_CSS[h] ?? '').join(' '));
+    await page.addInitScript(
+      (css) => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const style = document.createElement('style');
+          style.textContent = css;
+          document.head.appendChild(style);
+        });
+      },
+      hide.map((h) => HIDE_CSS[h] ?? '').join(' ')
+    );
   }
-  if (throttle > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
+  if (throttle > 1)
+    await (
+      await context.newCDPSession(page)
+    ).send('Emulation.setCPUThrottlingRate', { rate: throttle });
   await page.addInitScript(() => {
     window.__probeLongTasks = [];
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) window.__probeLongTasks.push({ startTime: e.startTime, duration: e.duration });
+      for (const e of list.getEntries())
+        window.__probeLongTasks.push({ startTime: e.startTime, duration: e.duration });
     }).observe({ type: 'longtask', buffered: true });
     window.__probeFrames = [];
     new PerformanceObserver((list) => {
@@ -154,9 +172,13 @@ for (let run = 1; run <= runs; run++) {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
   } else {
-    await page.getByTestId('file-input').setInputFiles({ name: `probe-${pages}.pdf`, mimeType: 'application/pdf', buffer: pdf });
+    await page
+      .getByTestId('file-input')
+      .setInputFiles({ name: `probe-${pages}.pdf`, mimeType: 'application/pdf', buffer: pdf });
   }
-  await page.locator('[data-testid="page-container"][data-page-index="0"]').waitFor({ timeout: 60_000 });
+  await page
+    .locator('[data-testid="page-container"][data-page-index="0"]')
+    .waitFor({ timeout: 60_000 });
   const openIdle = await waitIdle(page);
   const changeAt = await page.evaluate(() => window.__probeChangeAt ?? null);
   const longTasks = await page.evaluate(() => window.__probeLongTasks);
@@ -167,7 +189,9 @@ for (let run = 1; run <= runs; run++) {
       .filter((t) => changeAt !== null && t.startTime > changeAt)
       .map((t) => Math.round(t.duration)),
     longTaskWithChange: longTasks
-      .filter((t) => changeAt !== null && t.startTime <= changeAt && t.startTime + t.duration >= changeAt)
+      .filter(
+        (t) => changeAt !== null && t.startTime <= changeAt && t.startTime + t.duration >= changeAt
+      )
       .map((t) => Math.round(t.duration)),
     longFramesAfterChange: frames
       .filter((f) => changeAt !== null && f.startTime + f.duration > changeAt && f.duration > 50)
@@ -188,7 +212,13 @@ for (let run = 1; run <= runs; run++) {
   const container = page.getByTestId('viewer-container');
   const pageNow = () => page.evaluate(() => performance.now());
   const longTasksSince = (from) =>
-    page.evaluate((f) => window.__probeLongTasks.filter((t) => t.startTime + t.duration >= f).map((t) => Math.round(t.duration)), from);
+    page.evaluate(
+      (f) =>
+        window.__probeLongTasks
+          .filter((t) => t.startTime + t.duration >= f)
+          .map((t) => Math.round(t.duration)),
+      from
+    );
   if (phases.includes('scroll')) {
     const from = await pageNow();
     for (let i = 1; i <= 20; i++) {
@@ -198,7 +228,12 @@ for (let run = 1; run <= runs; run++) {
       await page.waitForTimeout(100);
     }
     const t = Date.now();
-    result.scroll = { idle: await waitIdle(page), drainMs: Date.now() - t, longTasks: await longTasksSince(from), ...(await collect(page)) };
+    result.scroll = {
+      idle: await waitIdle(page),
+      drainMs: Date.now() - t,
+      longTasks: await longTasksSince(from),
+      ...(await collect(page)),
+    };
     await container.evaluate((el) => (el.scrollTop = 0));
     await waitIdle(page);
     await collect(page);

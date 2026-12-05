@@ -54,17 +54,28 @@ describe('H2b: DOC_PAGE_SIZES', () => {
     await store.openSession(doc, 'big.pdf');
     await waitFor(() => store.getState().pageSizes.size === 500);
     expect(transport.sent.DOC_PAGE_SIZES).toBe(1);
-    expect(store.getState().pageSizes.get(`${doc.docId}:499`)).toEqual({ width: 612, height: 792, rotate: 0 });
+    expect(store.getState().pageSizes.get(`${doc.docId}:499`)).toEqual({
+      width: 612,
+      height: 792,
+      rotate: 0,
+    });
 
     // Merged documents take the same path (use-viewer-commands addFiles -> loadDocSizes)
-    const merged = await PdfDocument.open(createSyntheticPdf({ pageCount: 4, width: 842, height: 595, rotate: 90 }), {
-      client,
-    });
+    const merged = await PdfDocument.open(
+      createSyntheticPdf({ pageCount: 4, width: 842, height: 595, rotate: 90 }),
+      {
+        client,
+      }
+    );
     store.registerDocument(merged, 'merged.pdf');
     await store.loadDocSizes(merged);
     expect(transport.sent.DOC_PAGE_SIZES).toBe(2);
     // The file's /Rotate is applied: a 842x595 page with /Rotate 90 is 595 wide
-    expect(store.getState().pageSizes.get(`${merged.docId}:3`)).toEqual({ width: 595, height: 842, rotate: 90 });
+    expect(store.getState().pageSizes.get(`${merged.docId}:3`)).toEqual({
+      width: 595,
+      height: 842,
+      rotate: 90,
+    });
     expect(store.getState().pageSizes.size).toBe(504);
   });
 
@@ -103,7 +114,10 @@ describe('H2b: DOC_PAGE_SIZES', () => {
         dispatcher.receive({ id, action, payload });
       });
 
-    await send('open', 'DOC_OPEN', { docId: 'long', buffer: createSyntheticPdf({ pageCount: 200 }) });
+    await send('open', 'DOC_OPEN', {
+      docId: 'long',
+      buffer: createSyntheticPdf({ pageCount: 200 }),
+    });
     await new Promise((r) => setTimeout(r, 20));
     // The tile arrives while the first slice of the sizes runs
     const sizes = send('sizes', 'DOC_PAGE_SIZES', { docId: 'long' });
@@ -143,7 +157,10 @@ describe('H2b: DOC_PAGE_SIZES', () => {
         waiting.set(id, resolve);
         dispatcher.receive({ id, action, payload });
       });
-    await send('open', 'DOC_OPEN', { docId: 'gone', buffer: createSyntheticPdf({ pageCount: 300 }) });
+    await send('open', 'DOC_OPEN', {
+      docId: 'gone',
+      buffer: createSyntheticPdf({ pageCount: 300 }),
+    });
     // The close arrives while the first slice of the sizes runs
     const sizes = send('sizes', 'DOC_PAGE_SIZES', { docId: 'gone' });
     await Promise.all([sizes, send('close', 'DOC_CLOSE', { docId: 'gone' })]);
@@ -159,7 +176,10 @@ describe('H2b.1: pages wait for their real size before asking for tiles (Reviewe
     const client = new WorkerClient(new NodeWorkerTransport());
     const store = new SessionStore();
     stores.push(store);
-    const doc = await PdfDocument.open(createSyntheticPdf({ pageCount: 3, width: 595, height: 842 }), { client });
+    const doc = await PdfDocument.open(
+      createSyntheticPdf({ pageCount: 3, width: 595, height: 842 }),
+      { client }
+    );
     // Hold the answer back to see the state before it
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));

@@ -35,7 +35,10 @@ const toMbUp = (bytes: number) => (Math.ceil((bytes / MB) * 10) / 10).toFixed(1)
 export function errorMessage(err: unknown, t: Translate): string {
   const code = errorCodeOf(err);
   if (code === 'TooLarge' && err instanceof TooLargeError) {
-    return t(ERROR_MESSAGE_KEYS.TooLarge, { size: toMbUp(err.actualBytes), max: toMb(err.maxBytes) });
+    return t(ERROR_MESSAGE_KEYS.TooLarge, {
+      size: toMbUp(err.actualBytes),
+      max: toMb(err.maxBytes),
+    });
   }
   return t(ERROR_MESSAGE_KEYS[code]);
 }

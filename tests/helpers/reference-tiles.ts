@@ -66,7 +66,14 @@ export function renderReferencePage(
           const w = Math.min(REFERENCE_TILE, width - tx);
           const h = Math.min(REFERENCE_TILE, height - ty);
           // Page space -> turned page, origin at its top left -> zoom x DPR -> tile origin
-          const ctm: mupdf.Matrix = [a * scale, b * scale, c * scale, d * scale, e * scale - tx, f * scale - ty];
+          const ctm: mupdf.Matrix = [
+            a * scale,
+            b * scale,
+            c * scale,
+            d * scale,
+            e * scale - tx,
+            f * scale - ty,
+          ];
           const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], true);
           try {
             pixmap.clear(255);

@@ -19,6 +19,9 @@ self.onmessage = async (event: MessageEvent<SyntheticRequest>) => {
     const buffer = createSyntheticPdf(event.data);
     self.postMessage({ ok: true, buffer } satisfies SyntheticReply, [buffer]);
   } catch (err) {
-    self.postMessage({ ok: false, error: err instanceof Error ? err.message : String(err) } satisfies SyntheticReply);
+    self.postMessage({
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    } satisfies SyntheticReply);
   }
 };

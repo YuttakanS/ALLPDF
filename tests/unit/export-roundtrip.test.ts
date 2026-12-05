@@ -130,7 +130,11 @@ describe('Sub-task 1.6: Export, Metadata & Round-trip Verification', () => {
       const exportedMupdf = new mupdf.PDFDocument(exportResult.buffer.slice(0));
       const exportedPage0 = exportedMupdf.loadPage(0);
       // The exported page 0 already has /Rotate 90, so identity matrix renders it rotated
-      const exportedPixmap = exportedPage0.toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false);
+      const exportedPixmap = exportedPage0.toPixmap(
+        mupdf.Matrix.identity,
+        mupdf.ColorSpace.DeviceRGB,
+        false
+      );
       const exportedPixels = exportedPixmap.getPixels();
 
       expect(exportedPixels.length).toBe(baselinePixels.length);
@@ -144,7 +148,9 @@ describe('Sub-task 1.6: Export, Metadata & Round-trip Verification', () => {
 
       // Stated tolerance: pixel difference must be < 0.05%
       const diffPercent = (diffBytes / baselinePixels.length) * 100;
-      console.log(`[PERF] Export pixel-diff percent: ${diffPercent.toFixed(4)}% (diffBytes: ${diffBytes})`);
+      console.log(
+        `[PERF] Export pixel-diff percent: ${diffPercent.toFixed(4)}% (diffBytes: ${diffBytes})`
+      );
       expect(diffPercent).toBeLessThan(0.05);
 
       await doc.close();

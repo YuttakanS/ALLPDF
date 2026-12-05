@@ -9,7 +9,6 @@ export interface PageSize {
   rotate: number;
 }
 
-
 export interface DocOpenPayload {
   docId: string;
   buffer: ArrayBuffer;

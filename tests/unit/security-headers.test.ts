@@ -44,10 +44,17 @@ describe('H5: security headers', () => {
   it('names no other host, no wildcard and no scheme that reaches the network', () => {
     for (const [name, values] of Object.entries(csp)) {
       for (const value of values) {
-        expect(["'self'", "'none'", "'wasm-unsafe-eval'", "'unsafe-inline'", 'data:', 'blob:'], `${name} ${value}`).toContain(value);
+        expect(
+          ["'self'", "'none'", "'wasm-unsafe-eval'", "'unsafe-inline'", 'data:', 'blob:'],
+          `${name} ${value}`
+        ).toContain(value);
       }
     }
     // Inline is allowed for styles only (React style attributes, two <style> elements)
-    expect(Object.entries(csp).filter(([, v]) => v.includes("'unsafe-inline'")).map(([k]) => k)).toEqual(['style-src']);
+    expect(
+      Object.entries(csp)
+        .filter(([, v]) => v.includes("'unsafe-inline'"))
+        .map(([k]) => k)
+    ).toEqual(['style-src']);
   });
 });

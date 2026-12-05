@@ -1,6 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
-import { getTileDebug, waitForWorkerIdle, whiteSamplesInVisiblePart, zoomTo } from '../helpers/perf-probe';
+import {
+  getTileDebug,
+  waitForWorkerIdle,
+  whiteSamplesInVisiblePart,
+  zoomTo,
+} from '../helpers/perf-probe';
 import { DIFF_BLOCK, diffStats, turnedMismatches, type DiffStats } from '../helpers/image-diff';
 import { compareRgba, renderReferencePage } from '../helpers/reference-tiles';
 import { capturePageRgba } from '../helpers/tile-checks';
@@ -24,20 +29,34 @@ import { capturePageRgba } from '../helpers/tile-checks';
  */
 
 const DOCS = [
-  { name: 'portrait', make: () => createSyntheticPdf({ pageCount: 1, content: true, label: 'ROT-P', seed: 11 }) },
+  {
+    name: 'portrait',
+    make: () => createSyntheticPdf({ pageCount: 1, content: true, label: 'ROT-P', seed: 11 }),
+  },
   {
     name: 'landscape',
-    make: () => createSyntheticPdf({ pageCount: 1, content: true, label: 'ROT-L', seed: 12, width: 842, height: 595 }),
+    make: () =>
+      createSyntheticPdf({
+        pageCount: 1,
+        content: true,
+        label: 'ROT-L',
+        seed: 12,
+        width: 842,
+        height: 595,
+      }),
   },
   {
     name: 'file-rotate-90',
-    make: () => createSyntheticPdf({ pageCount: 1, content: true, label: 'ROT-F', seed: 13, rotate: 90 }),
+    make: () =>
+      createSyntheticPdf({ pageCount: 1, content: true, label: 'ROT-F', seed: 13, rotate: 90 }),
   },
 ] as const;
 
 async function open(page: Page, bytes: ArrayBuffer, name: string, pages: number) {
   await page.goto('/');
-  await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
+  await page
+    .getByTestId('file-input')
+    .setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
   await expect(page.getByTestId('page-count')).toHaveText(`/ ${pages}`, { timeout: 15_000 });
 }
 
@@ -45,7 +64,9 @@ async function open(page: Page, bytes: ArrayBuffer, name: string, pages: number)
 async function settled(page: Page) {
   expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
   await expect
-    .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), { timeout: 10_000 })
+    .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), {
+      timeout: 10_000,
+    })
     .toEqual([]);
 }
 
@@ -63,7 +84,9 @@ async function rotateFirstPageTo(page: Page, degrees: number) {
  */
 async function capturePage(page: Page, slot: string) {
   return page.evaluate((name) => {
-    const pageEl = document.querySelector('[data-testid="page-container"][data-page-index="0"]') as HTMLElement;
+    const pageEl = document.querySelector(
+      '[data-testid="page-container"][data-page-index="0"]'
+    ) as HTMLElement;
     const dpr = window.devicePixelRatio;
     const r = pageEl.getBoundingClientRect();
     const w = Math.round(r.width * dpr);
@@ -101,7 +124,12 @@ async function compareTurned(page: Page, uprightSlot: string, turnedSlot: string
       else if (deg === 270) x1.setTransform(0, -1, 1, 0, 0, up.width);
       x1.drawImage(up, 0, 0);
       const da = x1.getImageData(0, 0, w, h).data;
-      const db = (tu.getContext('2d') as OffscreenCanvasRenderingContext2D).getImageData(0, 0, w, h).data;
+      const db = (tu.getContext('2d') as OffscreenCanvasRenderingContext2D).getImageData(
+        0,
+        0,
+        w,
+        h
+      ).data;
       // The shared comparison (tests/helpers/image-diff.ts), from its source text
       const stats = new Function(`return ${src}`)() as typeof diffStats;
       return stats(da, db, w, h, block as number);
@@ -112,8 +140,15 @@ async function compareTurned(page: Page, uprightSlot: string, turnedSlot: string
 
 test.describe('H2b turned pages at 400 %', () => {
   for (const degrees of [90, 180, 270] as const) {
-    test(`page turned ${degrees} degrees, zoom 400%: visible part fully drawn`, async ({ page }) => {
-      await open(page, createSyntheticPdf({ pageCount: 3, content: true, label: 'DOC-A', seed: 1 }), `d${degrees}.pdf`, 3);
+    test(`page turned ${degrees} degrees, zoom 400%: visible part fully drawn`, async ({
+      page,
+    }) => {
+      await open(
+        page,
+        createSyntheticPdf({ pageCount: 3, content: true, label: 'DOC-A', seed: 1 }),
+        `d${degrees}.pdf`,
+        3
+      );
       await rotateFirstPageTo(page, degrees);
       await zoomTo(page, 400);
       await expect(page.getByTestId('zoom-display')).toHaveText('400%');
@@ -145,7 +180,10 @@ test.describe('H2b turned pages at 400 %', () => {
         const expectExact = async (degrees: 0 | 90 | 180 | 270) => {
           const shot = await capturePageRgba(page, 0);
           const ref = renderReferencePage(bytes, 0, 4, 1, degrees);
-          expect([shot.width, shot.height], `${doc.name} ${degrees}: size`).toEqual([ref.width, ref.height]);
+          expect([shot.width, shot.height], `${doc.name} ${degrees}: size`).toEqual([
+            ref.width,
+            ref.height,
+          ]);
           const d = compareRgba(shot.rgba, ref.rgba, ref.width);
           exact[degrees] = d;
           expect(d, `${doc.name} ${degrees}: pixels that differ from MuPDF tiles`).toEqual({
@@ -168,7 +206,10 @@ test.describe('H2b turned pages at 400 %', () => {
           expect(r, `${doc.name} ${degrees}`).not.toHaveProperty('sizeMismatch');
           expect(turnedMismatches(r as DiffStats), `${doc.name} ${degrees}`).toEqual([]);
         }
-        test.info().annotations.push({ type: 'image-diff', description: JSON.stringify({ results, exact }) });
+        test.info().annotations.push({
+          type: 'image-diff',
+          description: JSON.stringify({ results, exact }),
+        });
         console.log(`[H2B-ROTATION] ${JSON.stringify({ doc: doc.name, results })}`);
       });
     }

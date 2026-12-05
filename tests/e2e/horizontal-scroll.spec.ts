@@ -40,7 +40,9 @@ async function zoomPast(page: Page, percent: number): Promise<number> {
 async function boxes(page: Page, index: number) {
   return page.evaluate((i) => {
     const c = document.querySelector('[data-testid="viewer-container"]') as HTMLElement;
-    const p = document.querySelector(`[data-testid="page-container"][data-page-index="${i}"]`) as HTMLElement;
+    const p = document.querySelector(
+      `[data-testid="page-container"][data-page-index="${i}"]`
+    ) as HTMLElement;
     const cr = c.getBoundingClientRect();
     const pr = p.getBoundingClientRect();
     return {
@@ -60,7 +62,9 @@ async function scrollToPage(page: Page, index: number) {
   const input = page.getByTestId('page-number-input');
   await input.fill(String(index + 1));
   await input.press('Enter');
-  await expect(page.locator(`[data-testid="page-container"][data-page-index="${index}"]`)).toBeVisible();
+  await expect(
+    page.locator(`[data-testid="page-container"][data-page-index="${index}"]`)
+  ).toBeVisible();
   await settleScroll(page);
 }
 
@@ -86,21 +90,29 @@ async function scrollLeftTo(page: Page, where: 'start' | 'end') {
   await page.getByTestId('viewer-container').evaluate((el, w) => {
     el.scrollLeft = w === 'start' ? 0 : el.scrollWidth;
   }, where);
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  );
 }
 
 test.describe('S5: pages wider than the viewer', () => {
   for (const zoom of [200, 400]) {
-    test(`zoom ${zoom} %: the widest page can be scrolled to its left and right edge`, async ({ page }) => {
+    test(`zoom ${zoom} %: the widest page can be scrolled to its left and right edge`, async ({
+      page,
+    }) => {
       await open(page);
       await zoomPast(page, zoom);
       await scrollToPage(page, 1);
-      await expect(page.locator('[data-testid="page-container"][data-page-index="1"]')).toBeVisible();
+      await expect(
+        page.locator('[data-testid="page-container"][data-page-index="1"]')
+      ).toBeVisible();
 
       await scrollLeftTo(page, 'start');
       const start = await boxes(page, 1);
       expect(start.pageRight - start.pageLeft).toBeGreaterThan(start.clientWidth);
-      expect(start.pageLeft, 'left edge of the page reachable').toBeGreaterThanOrEqual(start.viewLeft);
+      expect(start.pageLeft, 'left edge of the page reachable').toBeGreaterThanOrEqual(
+        start.viewLeft
+      );
 
       await scrollLeftTo(page, 'end');
       const end = await boxes(page, 1);
@@ -108,7 +120,9 @@ test.describe('S5: pages wider than the viewer', () => {
     });
   }
 
-  test('zoom 100 %: a page narrower than the viewer is centred and nothing scrolls sideways', async ({ page }) => {
+  test('zoom 100 %: a page narrower than the viewer is centred and nothing scrolls sideways', async ({
+    page,
+  }) => {
     await open(page);
     await expect(page.getByTestId('zoom-display')).toHaveText('100%');
     for (const index of [0, 1, 2]) {
@@ -130,9 +144,9 @@ test.describe('S5: pages wider than the viewer', () => {
     const wide = await boxes(page, 1);
     await scrollToPage(page, 2);
     const narrow = await boxes(page, 2);
-    expect(Math.abs((narrow.pageLeft + narrow.pageRight) / 2 - (wide.pageLeft + wide.pageRight) / 2)).toBeLessThanOrEqual(
-      1
-    );
+    expect(
+      Math.abs((narrow.pageLeft + narrow.pageRight) / 2 - (wide.pageLeft + wide.pageRight) / 2)
+    ).toBeLessThanOrEqual(1);
   });
 
   test('zooming keeps the page in view (no vertical jump)', async ({ page }) => {
@@ -147,7 +161,9 @@ test.describe('S5: pages wider than the viewer', () => {
       await expect(input, `current page after zoom to ${zoom} %`).toHaveValue('4');
       const top = await page.evaluate(() => {
         const c = document.querySelector('[data-testid="viewer-container"]') as HTMLElement;
-        const p = document.querySelector('[data-testid="page-container"][data-page-index="3"]') as HTMLElement;
+        const p = document.querySelector(
+          '[data-testid="page-container"][data-page-index="3"]'
+        ) as HTMLElement;
         return p.getBoundingClientRect().top - c.getBoundingClientRect().top;
       });
       // The top of page 4 stays near the top of the view (within one tenth of the view)

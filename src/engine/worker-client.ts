@@ -119,11 +119,7 @@ export class WorkerClient {
     maxBytes?: number
   ): Promise<DocOpenResult> {
     // Zero-copy transfer: buffer is transferred to the worker thread
-    return this.send(
-      'DOC_OPEN',
-      { docId, buffer, password, maxBytes },
-      [buffer]
-    );
+    return this.send('DOC_OPEN', { docId, buffer, password, maxBytes }, [buffer]);
   }
 
   /** H2b: every page size of the document in one request */

@@ -31,10 +31,15 @@ async function openAndDraw(page: Page, seed: number, name: string) {
     .poll(
       () =>
         page.evaluate(() => {
-          const cv = document.querySelector('[data-testid="page-container"][data-page-index="0"] canvas') as HTMLCanvasElement | null;
+          const cv = document.querySelector(
+            '[data-testid="page-container"][data-page-index="0"] canvas'
+          ) as HTMLCanvasElement | null;
           if (!cv || cv.width === 0) return false;
-          const d = cv.getContext('2d')!.getImageData(0, 0, cv.width, Math.min(cv.height, 200)).data;
-          for (let i = 0; i < d.length; i += 4) if (d[i]! < 250 || d[i + 1]! < 250 || d[i + 2]! < 250) return true;
+          const d = cv
+            .getContext('2d')!
+            .getImageData(0, 0, cv.width, Math.min(cv.height, 200)).data;
+          for (let i = 0; i < d.length; i += 4)
+            if (d[i]! < 250 || d[i + 1]! < 250 || d[i + 2]! < 250) return true;
           return false;
         }),
       { timeout: 30_000 }
@@ -42,7 +47,9 @@ async function openAndDraw(page: Page, seed: number, name: string) {
     .toBe(true);
 }
 
-test('first visit, then no network: the app loads, opens a PDF and exports it', async ({ page }) => {
+test('first visit, then no network: the app loads, opens a PDF and exports it', async ({
+  page,
+}) => {
   const server = await startStaticServer(DIST);
   try {
     await page.addInitScript(() => {
@@ -53,7 +60,9 @@ test('first visit, then no network: the app loads, opens a PDF and exports it', 
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
       if (!navigator.serviceWorker.controller) {
-        await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+        await new Promise((r) =>
+          navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })
+        );
       }
     });
     // The WASM is not fetched at install: 10 MB that a visitor who opens nothing never needs
@@ -102,7 +111,9 @@ test('first visit, then no network: the app loads, opens a PDF and exports it', 
   }
 });
 
-test('a PDF opened before the service worker controls the page is still kept for offline use', async ({ page }) => {
+test('a PDF opened before the service worker controls the page is still kept for offline use', async ({
+  page,
+}) => {
   const server = await startStaticServer(DIST);
   try {
     // The service worker's script is held back, so it cannot be ready when the file opens
@@ -118,13 +129,21 @@ test('a PDF opened before the service worker controls the page is still kept for
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
       if (!navigator.serviceWorker.controller) {
-        await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+        await new Promise((r) =>
+          navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })
+        );
       }
     });
     await expect
-      .poll(() => page.evaluate(async () => (await (await caches.open('allpdf-wasm')).keys()).map((r) => r.url.split('/').pop())), {
-        timeout: 30_000,
-      })
+      .poll(
+        () =>
+          page.evaluate(async () =>
+            (await (await caches.open('allpdf-wasm')).keys()).map((r) => r.url.split('/').pop())
+          ),
+        {
+          timeout: 30_000,
+        }
+      )
       .toEqual([expect.stringMatching(/\.wasm$/)]);
 
     await server.stop();

@@ -31,7 +31,10 @@ function track(proto: object, method: string): { readonly calls: unknown[] } {
 function trackLoadedPages(): unknown[] {
   const pages: unknown[] = [];
   const original = mupdf.PDFDocument.prototype.loadPage;
-  vi.spyOn(mupdf.PDFDocument.prototype, 'loadPage').mockImplementation(function (this: mupdf.PDFDocument, i) {
+  vi.spyOn(mupdf.PDFDocument.prototype, 'loadPage').mockImplementation(function (
+    this: mupdf.PDFDocument,
+    i
+  ) {
     const page = original.call(this, i);
     pages.push(page);
     return page;
@@ -39,7 +42,11 @@ function trackLoadedPages(): unknown[] {
   return pages;
 }
 
-function expectEachOnce(created: unknown[], destroyedBy: { readonly calls: unknown[] }, what: string) {
+function expectEachOnce(
+  created: unknown[],
+  destroyedBy: { readonly calls: unknown[] },
+  what: string
+) {
   const destroyed = destroyedBy.calls;
   expect(destroyed.length, `${what}: destroy calls`).toBe(created.length);
   expect(new Set(destroyed).size, `${what}: destroyed twice`).toBe(destroyed.length);
@@ -47,7 +54,10 @@ function expectEachOnce(created: unknown[], destroyedBy: { readonly calls: unkno
 }
 
 async function openDoc(docId: string, pageCount = 3) {
-  const r = await call('DOC_OPEN', { docId, buffer: createSyntheticPdf({ pageCount, content: true }) });
+  const r = await call('DOC_OPEN', {
+    docId,
+    buffer: createSyntheticPdf({ pageCount, content: true }),
+  });
   expect(r.success).toBe(true);
 }
 
@@ -76,8 +86,11 @@ describe('H2b: worker frees MuPDF objects', () => {
     const pixmapDestroys = track(mupdf.Pixmap.prototype, 'destroy');
     const deviceDestroys = track(mupdf.DrawDevice.prototype, 'destroy');
 
-    for (let row = 0; row < 5; row++) expect((await call('PAGE_RENDER_TILE', tile('free1', row))).success).toBe(true);
-    expect((await call('PAGE_RENDER_THUMBNAIL', { docId: 'free1', pageIndex: 1, maxDim: 40 })).success).toBe(true);
+    for (let row = 0; row < 5; row++)
+      expect((await call('PAGE_RENDER_TILE', tile('free1', row))).success).toBe(true);
+    expect(
+      (await call('PAGE_RENDER_THUMBNAIL', { docId: 'free1', pageIndex: 1, maxDim: 40 })).success
+    ).toBe(true);
     expect((await call('DOC_PAGE_SIZES', { docId: 'free1' })).success).toBe(true);
 
     // 5 tiles, 1 thumbnail, 3 pages measured
@@ -140,7 +153,8 @@ describe('H2b: worker frees MuPDF objects', () => {
 
   it('the document of the request stays usable (nothing in use is destroyed)', async () => {
     await openDoc('free5');
-    for (let i = 0; i < 3; i++) expect((await call('PAGE_RENDER_TILE', tile('free5', i))).success).toBe(true);
+    for (let i = 0; i < 3; i++)
+      expect((await call('PAGE_RENDER_TILE', tile('free5', i))).success).toBe(true);
     const again = await call('PAGE_RENDER_TILE', tile('free5', 0));
     expect(again.success).toBe(true);
     await call('DOC_CLOSE', { docId: 'free5' });

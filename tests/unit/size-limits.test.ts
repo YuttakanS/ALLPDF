@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PdfDocument, WorkerClient } from '../../src/engine';
 import { SessionStore } from '../../src/app/state/session-store';
 import { selectActivePageCount } from '../../src/app/state/selectors';
-import { createViewerCommands, defaultViewerCommandDeps } from '../../src/app/state/use-viewer-commands';
+import {
+  createViewerCommands,
+  defaultViewerCommandDeps,
+} from '../../src/app/state/use-viewer-commands';
 import { DocumentOpener } from '../../src/app/state/document-opener';
 import { MAX_FILE_BYTES, MAX_SESSION_BYTES } from '../../src/shared/limits';
 import { TooLargeError } from '../../src/shared/errors';
@@ -27,7 +30,10 @@ function hugeFile(name: string, size: number) {
   const arrayBuffer = vi.fn(async () => {
     throw new Error(`${name} must not be read`);
   });
-  return { file: { name, type: 'application/pdf', size, arrayBuffer } as unknown as File, arrayBuffer };
+  return {
+    file: { name, type: 'application/pdf', size, arrayBuffer } as unknown as File,
+    arrayBuffer,
+  };
 }
 
 const stores: SessionStore[] = [];
@@ -51,7 +57,10 @@ describe('H3: size ceilings', () => {
     const primary = await PdfDocument.open(pdfBytes(2, 41), { client });
     await store.openSession(primary, 'a.pdf', { bytes: 150 * MB });
     const openMergeDocument = vi.fn(defaultViewerCommandDeps.openMergeDocument);
-    const commands = createViewerCommands(store, t, { ...defaultViewerCommandDeps, openMergeDocument });
+    const commands = createViewerCommands(store, t, {
+      ...defaultViewerCommandDeps,
+      openMergeDocument,
+    });
 
     // 150 + 180 = 330 MB: fits. Stands in for a real 180 MB file (same code path, small bytes)
     const fits = new File([pdfBytes(3, 42)], 'b.pdf', { type: 'application/pdf' });
@@ -75,7 +84,9 @@ describe('H3: size ceilings', () => {
 
   it('merge: one file over 200 MB is refused with a warning, unread', async () => {
     const store = newStore();
-    await store.openSession(await PdfDocument.open(pdfBytes(2, 44), { client }), 'a.pdf', { bytes: 1 * MB });
+    await store.openSession(await PdfDocument.open(pdfBytes(2, 44), { client }), 'a.pdf', {
+      bytes: 1 * MB,
+    });
     const commands = createViewerCommands(store, t);
     const big = hugeFile('big.pdf', 201 * MB);
 
@@ -83,7 +94,9 @@ describe('H3: size ceilings', () => {
 
     expect(big.arrayBuffer).not.toHaveBeenCalled();
     expect(store.getState().docs.size).toBe(1);
-    expect(store.getState().toasts.map((x) => [x.type, x.message])).toEqual([['warning', 'toast.fileTooLarge']]);
+    expect(store.getState().toasts.map((x) => [x.type, x.message])).toEqual([
+      ['warning', 'toast.fileTooLarge'],
+    ]);
   });
 
   it('the bytes of a merged document that was closed no longer count', async () => {
@@ -112,7 +125,9 @@ describe('H3: size ceilings', () => {
     const store = newStore();
     const docA = await PdfDocument.open(pdfBytes(2, 48), { client });
     await store.openSession(docA, 'a.pdf');
-    const opener = new DocumentOpener(store, (bytes, password) => PdfDocument.open(bytes, { client, password }));
+    const opener = new DocumentOpener(store, (bytes, password) =>
+      PdfDocument.open(bytes, { client, password })
+    );
     const read = vi.fn(async () => new ArrayBuffer(8));
 
     await opener.open({ name: 'huge.pdf', size: 1024 * MB, read });
@@ -129,7 +144,9 @@ describe('H3: size ceilings', () => {
 
   it('open: the size of the opened file is counted in the session', async () => {
     const store = newStore();
-    const opener = new DocumentOpener(store, (bytes, password) => PdfDocument.open(bytes, { client, password }));
+    const opener = new DocumentOpener(store, (bytes, password) =>
+      PdfDocument.open(bytes, { client, password })
+    );
     const bytes = pdfBytes(2, 49);
     const size = bytes.byteLength;
     await opener.open({ name: 'a.pdf', size, read: async () => bytes });
@@ -138,7 +155,9 @@ describe('H3: size ceilings', () => {
 
   it('review: exactly at a ceiling is allowed, one byte over is refused', async () => {
     const store = newStore();
-    await store.openSession(await PdfDocument.open(pdfBytes(1, 48), { client }), 'a.pdf', { bytes: 200 * MB });
+    await store.openSession(await PdfDocument.open(pdfBytes(1, 48), { client }), 'a.pdf', {
+      bytes: 200 * MB,
+    });
     const commands = createViewerCommands(store, t);
     const sized = (name: string, size: number, seed: number) => {
       const f = new File([pdfBytes(1, seed)], name, { type: 'application/pdf' });
@@ -157,15 +176,19 @@ describe('H3: size ceilings', () => {
     // Exactly 400 MB in all: allowed
     await commands.addFiles([sized('c.pdf', 1, 50)]);
     expect(store.sessionBytes()).toBe(MAX_SESSION_BYTES);
-    expect(store.getState().toasts.filter((x) => x.type === 'warning').map((x) => x.message)).toEqual([
-      'toast.fileTooLarge',
-      'toast.totalTooLarge',
-    ]);
+    expect(
+      store
+        .getState()
+        .toasts.filter((x) => x.type === 'warning')
+        .map((x) => x.message)
+    ).toEqual(['toast.fileTooLarge', 'toast.totalTooLarge']);
   });
 
   it('review: two merges at the same time cannot pass 400 MB together', async () => {
     const store = newStore();
-    await store.openSession(await PdfDocument.open(pdfBytes(1, 51), { client }), 'a.pdf', { bytes: 150 * MB });
+    await store.openSession(await PdfDocument.open(pdfBytes(1, 51), { client }), 'a.pdf', {
+      bytes: 150 * MB,
+    });
     const commands = createViewerCommands(store, t);
     const slow = (name: string, seed: number) => {
       const f = new File([pdfBytes(1, seed)], name, { type: 'application/pdf' });
@@ -173,17 +196,24 @@ describe('H3: size ceilings', () => {
       return f;
     };
     // The second starts while the first is still reading its file
-    await Promise.all([commands.addFiles([slow('b.pdf', 52)]), commands.addFiles([slow('c.pdf', 53)])]);
+    await Promise.all([
+      commands.addFiles([slow('b.pdf', 52)]),
+      commands.addFiles([slow('c.pdf', 53)]),
+    ]);
     expect(store.getState().docs.size).toBe(2);
     expect(store.sessionBytes()).toBe(340 * MB);
-    expect(store.getState().toasts.filter((x) => x.type === 'warning').map((x) => x.message)).toEqual([
-      'toast.totalTooLarge',
-    ]);
+    expect(
+      store
+        .getState()
+        .toasts.filter((x) => x.type === 'warning')
+        .map((x) => x.message)
+    ).toEqual(['toast.totalTooLarge']);
   });
 
   it('review: the TooLarge message of a file just over the ceiling does not show the same two sizes', () => {
-    const text = errorMessage(new TooLargeError(MAX_FILE_BYTES + 3000, MAX_FILE_BYTES), (key, params) =>
-      `${key} ${params?.size} ${params?.max}`
+    const text = errorMessage(
+      new TooLargeError(MAX_FILE_BYTES + 3000, MAX_FILE_BYTES),
+      (key, params) => `${key} ${params?.size} ${params?.max}`
     );
     expect(text).toBe('error.TooLarge 200.1 200.0');
   });

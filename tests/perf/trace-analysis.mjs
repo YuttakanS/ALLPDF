@@ -68,7 +68,8 @@ export function analyzeTrace(json, taskMs = 50, originTs = null) {
     const self = new Map();
     const stack = [];
     for (const e of inside) {
-      while (stack.length && stack[stack.length - 1].ts + stack[stack.length - 1].dur <= e.ts) stack.pop();
+      while (stack.length && stack[stack.length - 1].ts + stack[stack.length - 1].dur <= e.ts)
+        stack.pop();
       const parent = stack[stack.length - 1];
       if (parent) self.set(parent, (self.get(parent) ?? parent.dur) - e.dur);
       if (!self.has(e)) self.set(e, e.dur);
@@ -106,14 +107,18 @@ export function analyzeTrace(json, taskMs = 50, originTs = null) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, k)
         .map(([name, us]) => [name, Math.round(us / 100) / 10]);
-    const hasChange = inside.some((e) => e.name === 'EventDispatch' && e.args?.data?.type === 'change');
+    const hasChange = inside.some(
+      (e) => e.name === 'EventDispatch' && e.args?.data?.type === 'change'
+    );
     return {
       ms: Math.round(task.dur / 100) / 10,
       ...(originTs !== null ? { startMs: Math.round((task.ts - originTs) / 100) / 10 } : {}),
       containsInputChange: hasChange,
       events: top(byName, 12),
       jsSelf: top(selfFn, 15),
-      jsInclusive: top(inclFn, 30).filter(([name]) => !name.startsWith('(root)') && !name.startsWith('(program)')),
+      jsInclusive: top(inclFn, 30).filter(
+        ([name]) => !name.startsWith('(root)') && !name.startsWith('(program)')
+      ),
     };
   });
   return { longestTasksMs: longest, longTasks: tasks };
@@ -122,5 +127,7 @@ export function analyzeTrace(json, taskMs = 50, originTs = null) {
 /** Timestamp (µs, trace clock) of the first `performance.mark(name)` in a trace. */
 export function markTs(json, name) {
   const events = json.traceEvents ?? json;
-  return events.find((e) => e.name === name && (e.cat ?? '').includes('blink.user_timing'))?.ts ?? null;
+  return (
+    events.find((e) => e.name === name && (e.cat ?? '').includes('blink.user_timing'))?.ts ?? null
+  );
 }

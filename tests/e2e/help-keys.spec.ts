@@ -9,7 +9,9 @@ import { openBlankPdf } from '../helpers/tile-checks';
 
 async function openThreePages(page: Page): Promise<void> {
   await openBlankPdf(page, 3);
-  await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toBeVisible({
+    timeout: 15000,
+  });
   await expect(page.getByTestId('page-count')).toHaveText(/3\s*$/);
 }
 
@@ -44,7 +46,9 @@ test.describe('H2a.1: Help dialog keys', () => {
     await page.keyboard.press('Delete');
     await page.keyboard.press('Backspace');
     // Give a (wrong) delete time to show up before asserting nothing changed
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    );
     await expect(count).toHaveText(/3\s*$/);
     await expect(help).toBeVisible();
 

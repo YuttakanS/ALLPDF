@@ -33,7 +33,11 @@ function memo<A extends unknown[], R>(compute: (...args: A) => R): (...args: A) 
   let lastArgs: A | null = null;
   let lastResult: R;
   return (...args: A): R => {
-    if (lastArgs && lastArgs.length === args.length && lastArgs.every((a, i) => Object.is(a, args[i]))) {
+    if (
+      lastArgs &&
+      lastArgs.length === args.length &&
+      lastArgs.every((a, i) => Object.is(a, args[i]))
+    ) {
       return lastResult;
     }
     lastArgs = args;
@@ -81,7 +85,9 @@ export function selectPageLayouts(state: ViewerState): PageLayout[] {
   return layoutsMemo(selectActivePages(state), state.pageSizes, state.zoom);
 }
 
-const maxWidthMemo = memo((layouts: PageLayout[]) => layouts.reduce((m, l) => Math.max(m, l.width), 0));
+const maxWidthMemo = memo((layouts: PageLayout[]) =>
+  layouts.reduce((m, l) => Math.max(m, l.width), 0)
+);
 
 /** H2b.1: width of the widest displayed page (CSS px); the page list is at least this wide. */
 export function selectMaxPageWidth(state: ViewerState): number {
@@ -148,7 +154,11 @@ export function findLayoutAt(layouts: PageLayout[], y: number): PageLayout | und
  * Phase 1H / H2a: index range [start, end) of the pages that overlap [top, bottom]
  * (a page touching an edge counts), found by binary search.
  */
-export function findLayoutRange(layouts: PageLayout[], top: number, bottom: number): [number, number] {
+export function findLayoutRange(
+  layouts: PageLayout[],
+  top: number,
+  bottom: number
+): [number, number] {
   // First page whose bottom edge is at or below `top`
   let lo = 0;
   let hi = layouts.length;

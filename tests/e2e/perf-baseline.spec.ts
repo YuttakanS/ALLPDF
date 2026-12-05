@@ -50,7 +50,9 @@ async function openViaInput(page: Page, buffer: ArrayBuffer, name: string) {
 }
 
 for (const pageCount of [100, 500]) {
-  test(`baseline: ${pageCount}-page content PDF (open, scroll, zoom to 400%)`, async ({ page }, testInfo) => {
+  test(`baseline: ${pageCount}-page content PDF (open, scroll, zoom to 400%)`, async ({
+    page,
+  }, testInfo) => {
     test.setTimeout(600_000);
 
     const genStart = Date.now();
@@ -86,7 +88,8 @@ for (const pageCount of [100, 500]) {
       longTasks: summarizeLongTasks(
         (await longTasksBetween(page, t0 ?? 0, openEnd)).filter((t) => t.startTime > (t0 ?? 0))
       ),
-      firstTileMs: t0 !== null && drawn.firstTileAt !== null ? Math.round(drawn.firstTileAt - t0) : null,
+      firstTileMs:
+        t0 !== null && drawn.firstTileAt !== null ? Math.round(drawn.firstTileAt - t0) : null,
       firstPageCompleteMs:
         t0 !== null && drawn.completeAt !== null ? Math.round(drawn.completeAt - t0) : null,
       idle: openIdle,
@@ -130,7 +133,9 @@ for (const pageCount of [100, 500]) {
     const zoomMetrics = await getMetrics(page, true);
     const canvas = await canvasBytes(page);
     // Toolbar counter "<rendered tiles>: N | <cached>: M" (labels are localized)
-    const counterNums = ((await page.getByTestId('live-tile-count').innerText()).match(/\d+/g) ?? []).map(Number);
+    const counterNums = (
+      (await page.getByTestId('live-tile-count').innerText()).match(/\d+/g) ?? []
+    ).map(Number);
     const zoom = {
       clicks,
       display: await page.getByTestId('zoom-display').innerText(),
@@ -163,7 +168,9 @@ for (const pageCount of [100, 500]) {
 test.describe('DPR 2', () => {
   test.use({ deviceScaleFactor: 2 });
 
-  test('baseline: canvas backing store at 400% zoom, DPR 2 (100 pages)', async ({ page }, testInfo) => {
+  test('baseline: canvas backing store at 400% zoom, DPR 2 (100 pages)', async ({
+    page,
+  }, testInfo) => {
     test.setTimeout(600_000);
     const pdf = createSyntheticPdf({ pageCount: 100, content: true, label: 'PERF-DPR2' });
     await installLongTaskObserver(page);
@@ -230,7 +237,9 @@ test.describe('DPR 2', () => {
 
 // H2a: the app's own open, without Playwright's in-page file decoding (ADR-002)
 for (const pageCount of [100, 500]) {
-  test(`open-app: ${pageCount} pages, file handed over like a browser`, async ({ page }, testInfo) => {
+  test(`open-app: ${pageCount} pages, file handed over like a browser`, async ({
+    page,
+  }, testInfo) => {
     test.setTimeout(300_000);
     const pdf = createSyntheticPdf({ pageCount, content: true, label: `PERF-${pageCount}` });
     await installLongTaskObserver(page);
@@ -247,7 +256,8 @@ for (const pageCount of [100, 500]) {
     await report(testInfo, `open-app-${pageCount}`, {
       pageCount,
       longTasks: summarizeLongTasks(await longTasksBetween(page, t0 ?? 0, end)),
-      firstPageCompleteMs: t0 !== null && drawn.completeAt !== null ? Math.round(drawn.completeAt - t0) : null,
+      firstPageCompleteMs:
+        t0 !== null && drawn.completeAt !== null ? Math.round(drawn.completeAt - t0) : null,
       idle,
       tiles: tileStats(await getMetrics(page, true)),
     });

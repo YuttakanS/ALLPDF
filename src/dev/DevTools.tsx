@@ -15,7 +15,9 @@ import type { SyntheticReply, SyntheticRequest } from './synthetic.worker';
  */
 function createSyntheticInWorker(options: SyntheticRequest): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./synthetic.worker.ts', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./synthetic.worker.ts', import.meta.url), {
+      type: 'module',
+    });
     const done = () => worker.terminate();
     worker.onmessage = (event: MessageEvent<SyntheticReply>) => {
       done();

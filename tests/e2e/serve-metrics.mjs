@@ -45,7 +45,8 @@ function takeLock() {
 
 function releaseLock() {
   try {
-    if (Number.parseInt(readFileSync(LOCK, 'utf8'), 10) === process.pid) rmSync(LOCK, { force: true });
+    if (Number.parseInt(readFileSync(LOCK, 'utf8'), 10) === process.pid)
+      rmSync(LOCK, { force: true });
   } catch {
     // already gone
   }
@@ -60,8 +61,11 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 const build = spawnSync('pnpm build:metrics', { stdio: 'inherit', shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const server = spawn('pnpm exec vite preview --outDir dist-metrics --port 4174 --strictPort --host 127.0.0.1', {
-  stdio: 'inherit',
-  shell: true,
-});
+const server = spawn(
+  'pnpm exec vite preview --outDir dist-metrics --port 4174 --strictPort --host 127.0.0.1',
+  {
+    stdio: 'inherit',
+    shell: true,
+  }
+);
 server.on('exit', (code) => process.exit(code ?? 0));

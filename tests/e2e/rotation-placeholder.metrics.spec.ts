@@ -39,7 +39,8 @@ function holdTileAnswers() {
       });
       Native.prototype.addEventListener.call(this, 'message', ((ev: MessageEvent) => {
         const run = () => handler?.call(this, ev);
-        if (window.__holdTiles && ev.data?.action === 'PAGE_RENDER_TILE') window.__heldTiles.push(run);
+        if (window.__holdTiles && ev.data?.action === 'PAGE_RENDER_TILE')
+          window.__heldTiles.push(run);
         else run();
       }) as EventListener);
     }
@@ -56,15 +57,22 @@ interface Box {
 async function geometry(page: Page): Promise<{ page0: Box; view: Box; toasts: Box[] }> {
   return page.evaluate(() => {
     const box = (r: DOMRect) => ({ x: r.left, y: r.top, w: r.width, h: r.height });
-    const p = document.querySelector('[data-testid="page-container"][data-page-index="0"]') as HTMLElement;
+    const p = document.querySelector(
+      '[data-testid="page-container"][data-page-index="0"]'
+    ) as HTMLElement;
     const c = document.querySelector('[data-testid="viewer-container"]') as HTMLElement;
     const cr = c.getBoundingClientRect();
-    const toasts = Array.from(document.querySelectorAll('[data-testid="toast-message"]')).map((el) =>
-      box(el.getBoundingClientRect())
+    const toasts = Array.from(document.querySelectorAll('[data-testid="toast-message"]')).map(
+      (el) => box(el.getBoundingClientRect())
     );
     return {
       page0: box(p.getBoundingClientRect()),
-      view: { x: cr.left + c.clientLeft, y: cr.top + c.clientTop, w: c.clientWidth, h: c.clientHeight },
+      view: {
+        x: cr.left + c.clientLeft,
+        y: cr.top + c.clientTop,
+        w: c.clientWidth,
+        h: c.clientHeight,
+      },
       toasts,
     };
   });
@@ -75,12 +83,42 @@ async function geometry(page: Page): Promise<{ page0: Box; view: Box; toasts: Bo
  * width and height, so portrait alone would not show a mix-up of the two.
  */
 const CASES = [
-  { name: 'A4 portrait', turn: 90, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }) },
-  { name: 'A4 portrait', turn: 270, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }) },
-  { name: 'A4 portrait', turn: 180, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }) },
-  { name: 'A4 landscape', turn: 90, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }) },
-  { name: 'A4 landscape', turn: 270, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }) },
-  { name: 'A4 landscape', turn: 180, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }) },
+  {
+    name: 'A4 portrait',
+    turn: 90,
+    doc: () =>
+      createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }),
+  },
+  {
+    name: 'A4 portrait',
+    turn: 270,
+    doc: () =>
+      createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }),
+  },
+  {
+    name: 'A4 portrait',
+    turn: 180,
+    doc: () =>
+      createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }),
+  },
+  {
+    name: 'A4 landscape',
+    turn: 90,
+    doc: () =>
+      createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }),
+  },
+  {
+    name: 'A4 landscape',
+    turn: 270,
+    doc: () =>
+      createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }),
+  },
+  {
+    name: 'A4 landscape',
+    turn: 180,
+    doc: () =>
+      createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }),
+  },
   {
     name: 'mixed sizes (A5 before A4 landscape)',
     turn: 90,
@@ -93,7 +131,9 @@ const CASES = [
 ] as const;
 
 for (const { name, turn, doc } of CASES) {
-  test(`${name} turned by ${turn}: the old picture, turned, shows until the new tiles are drawn`, async ({ page }) => {
+  test(`${name} turned by ${turn}: the old picture, turned, shows until the new tiles are drawn`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1400, height: 1000 });
     await page.addInitScript(holdTileAnswers);
     await page.goto('/');
@@ -106,11 +146,16 @@ for (const { name, turn, doc } of CASES) {
     const shotBefore = (await page.screenshot()).toString('base64');
 
     await page.evaluate(() => (window.__holdTiles = true));
-    const button = turn === 90 ? 'rotate-cw-btn' : turn === 270 ? 'rotate-ccw-btn' : 'rotate-180-btn';
+    const button =
+      turn === 90 ? 'rotate-cw-btn' : turn === 270 ? 'rotate-ccw-btn' : 'rotate-180-btn';
     await page.getByTestId(button).click();
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    );
 
-    const ghostCanvases = page.locator('[data-testid="page-container"][data-page-index="0"] > div canvas');
+    const ghostCanvases = page.locator(
+      '[data-testid="page-container"][data-page-index="0"] > div canvas'
+    );
     expect(await ghostCanvases.count()).toBeGreaterThan(0);
     const during = await geometry(page);
     const shotDuring = (await page.screenshot()).toString('base64');
@@ -128,8 +173,12 @@ for (const { name, turn, doc } of CASES) {
         };
         const A = await decode(a);
         const B = await decode(b);
-        const inBox = (x: number, y: number, r: { x: number; y: number; w: number; h: number }, pad = 0) =>
-          x >= r.x - pad && x < r.x + r.w + pad && y >= r.y - pad && y < r.y + r.h + pad;
+        const inBox = (
+          x: number,
+          y: number,
+          r: { x: number; y: number; w: number; h: number },
+          pad = 0
+        ) => x >= r.x - pad && x < r.x + r.w + pad && y >= r.y - pad && y < r.y + r.h + pad;
         const oldW = Math.round(before.page0.w);
         const oldH = Math.round(before.page0.h);
         let compared = 0;
@@ -148,14 +197,27 @@ for (const { name, turn, doc } of CASES) {
             if (!inBox(bx, by, during.view) || !inBox(ax, ay, before.view)) continue;
             if (bx >= B.width || by >= B.height || ax >= A.width || ay >= A.height) continue; // below the window
             // The toast and its shadow lie over the page
-            if (during.toasts.some((t) => inBox(bx, by, t, 32)) || before.toasts.some((t) => inBox(ax, ay, t, 32))) continue;
+            if (
+              during.toasts.some((t) => inBox(bx, by, t, 32)) ||
+              before.toasts.some((t) => inBox(ax, ay, t, 32))
+            )
+              continue;
             const ia = (ay * A.width + ax) * 4;
             const ib = (by * B.width + bx) * 4;
             compared++;
             if (A.data[ia]! < 200) ink++;
-            if (A.data[ia] !== B.data[ib] || A.data[ia + 1] !== B.data[ib + 1] || A.data[ia + 2] !== B.data[ib + 2]) {
+            if (
+              A.data[ia] !== B.data[ib] ||
+              A.data[ia + 1] !== B.data[ib + 1] ||
+              A.data[ia + 2] !== B.data[ib + 2]
+            ) {
               different++;
-              first ??= { u, v, was: [A.data[ia], A.data[ia + 1], A.data[ia + 2]], is: [B.data[ib], B.data[ib + 1], B.data[ib + 2]] };
+              first ??= {
+                u,
+                v,
+                was: [A.data[ia], A.data[ia + 1], A.data[ia + 2]],
+                is: [B.data[ib], B.data[ib + 1], B.data[ib + 2]],
+              };
             }
           }
         }
@@ -172,7 +234,9 @@ for (const { name, turn, doc } of CASES) {
     await page.evaluate(() => window.__releaseTiles());
     await waitForWorkerIdle(page, 30_000);
     await expect(ghostCanvases).toHaveCount(0);
-    await expect(page.locator('[data-testid="page-container"][data-page-index="0"] > div')).toHaveCount(0);
+    await expect(
+      page.locator('[data-testid="page-container"][data-page-index="0"] > div')
+    ).toHaveCount(0);
   });
 }
 
@@ -181,10 +245,16 @@ for (const { name, turn, doc } of CASES) {
  * sat on a half pixel when the free width was odd (e.g. x = 416.5), and the browser
  * drew the canvas resampled: text on screen was softer than the tiles.
  */
-test('A4 at 130 %: the page on screen equals the canvas pixel for pixel (not resampled)', async ({ page }) => {
+test('A4 at 130 %: the page on screen equals the canvas pixel for pixel (not resampled)', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1400, height: 1000 });
   await page.goto('/');
-  await openViaInput(page, createSyntheticPdf({ pageCount: 2, content: true, seed: 62, width: 595, height: 842 }), 'sharp.pdf');
+  await openViaInput(
+    page,
+    createSyntheticPdf({ pageCount: 2, content: true, seed: 62, width: 595, height: 842 }),
+    'sharp.pdf'
+  );
   await expect(page.getByTestId('page-count')).toHaveText('/ 2');
   await zoomTo(page, 130);
   await waitForWorkerIdle(page, 30_000);
@@ -201,7 +271,9 @@ test('A4 at 130 %: the page on screen equals the canvas pixel for pixel (not res
       const sctx = sc.getContext('2d')!;
       sctx.drawImage(bmp, 0, 0);
       const S = sctx.getImageData(0, 0, bmp.width, bmp.height);
-      const pageEl = document.querySelector('[data-testid="page-container"][data-page-index="0"]') as HTMLElement;
+      const pageEl = document.querySelector(
+        '[data-testid="page-container"][data-page-index="0"]'
+      ) as HTMLElement;
       const r = pageEl.getBoundingClientRect();
       let compared = 0;
       let different = 0;
@@ -216,7 +288,8 @@ test('A4 at 130 %: the page on screen equals the canvas pixel for pixel (not res
           for (let x = 0; x < cv.width; x++) {
             const sx = x0 + x;
             const sy = y0 + y;
-            if (sx < view.x || sx >= view.x + view.w || sy < view.y || sy >= view.y + view.h) continue;
+            if (sx < view.x || sx >= view.x + view.w || sy < view.y || sy >= view.y + view.h)
+              continue;
             if (sx >= S.width || sy >= S.height) continue;
             const i = (y * cv.width + x) * 4;
             const j = (sy * S.width + sx) * 4;

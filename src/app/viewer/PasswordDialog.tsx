@@ -111,10 +111,15 @@ export const PasswordDialog: React.FC<PasswordDialogProps> = ({
           {t('password.title')}
         </h2>
         <p id={descId} style={{ margin: '0 0 16px', color: '#3c4043', wordBreak: 'break-word' }}>
-          {fileName ? t('password.description', { name: fileName }) : t('password.descriptionNoName')}
+          {fileName
+            ? t('password.description', { name: fileName })
+            : t('password.descriptionNoName')}
         </p>
         <form onSubmit={submit}>
-          <label htmlFor={inputId} style={{ display: 'block', fontWeight: 500, marginBottom: '4px' }}>
+          <label
+            htmlFor={inputId}
+            style={{ display: 'block', fontWeight: 500, marginBottom: '4px' }}
+          >
             {t('password.label')}
           </label>
           <input
@@ -138,20 +143,35 @@ export const PasswordDialog: React.FC<PasswordDialogProps> = ({
               borderRadius: '4px',
             }}
           />
-          <div aria-live="polite" style={{ minHeight: '1.4em', marginTop: '6px', fontSize: '0.85rem' }}>
+          <div
+            aria-live="polite"
+            style={{ minHeight: '1.4em', marginTop: '6px', fontSize: '0.85rem' }}
+          >
             {wrongPassword && !checking && (
-              <span id={errorId} data-testid="password-error" role="alert" style={{ color: '#d93025' }}>
+              <span
+                id={errorId}
+                data-testid="password-error"
+                role="alert"
+                style={{ color: '#d93025' }}
+              >
                 {t('error.WrongPassword')}
               </span>
             )}
             {checking && <span style={{ color: '#5f6368' }}>{t('password.checking')}</span>}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
+          <div
+            style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}
+          >
             <button
               type="button"
               data-testid="password-cancel"
               onClick={onCancel}
-              style={{ padding: '6px 14px', borderRadius: '4px', border: '1px solid #dadce0', background: '#fff' }}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '4px',
+                border: '1px solid #dadce0',
+                background: '#fff',
+              }}
             >
               {t('password.cancel')}
             </button>

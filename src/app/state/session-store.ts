@@ -203,7 +203,11 @@ export class SessionStore {
    * one for `doc`. The state switch is synchronous; the returned promise resolves when
    * the old documents are closed.
    */
-  openSession(doc: PdfDocument, name: string | null, options: OpenSessionOptions = {}): Promise<void> {
+  openSession(
+    doc: PdfDocument,
+    name: string | null,
+    options: OpenSessionOptions = {}
+  ): Promise<void> {
     const closing = this.teardown();
 
     const pageModel =
@@ -238,7 +242,9 @@ export class SessionStore {
       currentPageId: first ? first.id : null,
     });
 
-    this.loadDocSizes(doc).catch((err: unknown) => console.error('Failed to load page sizes:', err));
+    this.loadDocSizes(doc).catch((err: unknown) =>
+      console.error('Failed to load page sizes:', err)
+    );
     return closing;
   }
 
@@ -298,7 +304,9 @@ export class SessionStore {
       const gone = new Set(unreferenced.map((d) => d.docId));
       const ofGone = (key: string, sep: string) => gone.has(key.slice(0, key.lastIndexOf(sep)));
       patch.docs = new Map([...this.state.docs].filter(([id]) => !gone.has(id)));
-      patch.docMeta = Object.fromEntries(Object.entries(this.state.docMeta).filter(([id]) => !gone.has(id)));
+      patch.docMeta = Object.fromEntries(
+        Object.entries(this.state.docMeta).filter(([id]) => !gone.has(id))
+      );
       patch.pageSizes = new Map([...this.state.pageSizes].filter(([key]) => !ofGone(key, ':')));
       session.thumbnailCache.deleteWhere((key) => ofGone(key, '_thumb_'));
       session.tileCache.deleteWhere((key) => gone.has(key.split('|')[1] ?? ''));
@@ -322,7 +330,8 @@ export class SessionStore {
     for (const id of referenced) this.attachedDocs.add(id);
     const out: PdfDocument[] = [];
     for (const [id, doc] of this.state.docs) {
-      if (id === session.primaryDoc.docId || referenced.has(id) || !this.attachedDocs.has(id)) continue;
+      if (id === session.primaryDoc.docId || referenced.has(id) || !this.attachedDocs.has(id))
+        continue;
       this.attachedDocs.delete(id);
       out.push(doc);
     }
@@ -599,7 +608,12 @@ export class SessionStore {
 
   // ---- selection -------------------------------------------------------------
 
-  toggleSelect(pageId: string, isShift: boolean, isCtrl: boolean, activeIds: readonly string[]): void {
+  toggleSelect(
+    pageId: string,
+    isShift: boolean,
+    isCtrl: boolean,
+    activeIds: readonly string[]
+  ): void {
     const { selectedPageIds, lastSelectedId } = this.state;
     const next = new Set(selectedPageIds);
     const patch: Partial<ViewerState> = {};
@@ -653,10 +667,13 @@ export class SessionStore {
   showToast(message: string, type: ToastItem['type'] = 'info'): void {
     const id = `toast_${Date.now()}_${Math.random()}`;
     this.setState({ toasts: [...this.state.toasts, { id, message, type }] });
-    const timer = setTimeout(() => {
-      this.toastTimers.delete(timer);
-      this.dismissToast(id);
-    }, type === 'warning' || type === 'error' ? WARNING_TOAST_DURATION_MS : TOAST_DURATION_MS);
+    const timer = setTimeout(
+      () => {
+        this.toastTimers.delete(timer);
+        this.dismissToast(id);
+      },
+      type === 'warning' || type === 'error' ? WARNING_TOAST_DURATION_MS : TOAST_DURATION_MS
+    );
     this.toastTimers.add(timer);
   }
 

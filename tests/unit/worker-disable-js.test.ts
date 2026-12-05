@@ -39,7 +39,9 @@ describe('H5: disableJS on every open', () => {
 
   it('is called before the password is checked, also when the password is wrong or missing', async () => {
     const order: string[] = [];
-    vi.spyOn(mupdf.PDFDocument.prototype, 'disableJS').mockImplementation(function (this: mupdf.PDFDocument) {
+    vi.spyOn(mupdf.PDFDocument.prototype, 'disableJS').mockImplementation(function (
+      this: mupdf.PDFDocument
+    ) {
       order.push('disableJS');
     });
     const auth = mupdf.PDFDocument.prototype.authenticatePassword;
@@ -50,11 +52,19 @@ describe('H5: disableJS on every open', () => {
       order.push('authenticate');
       return auth.call(this, password);
     });
-    const locked = () => createSyntheticPdf({ pageCount: 1, width: 595, height: 842, password: 'secret' });
+    const locked = () =>
+      createSyntheticPdf({ pageCount: 1, width: 595, height: 842, password: 'secret' });
 
-    expect((await call('DOC_OPEN', { docId: 'js-locked-1', buffer: locked() })).success).toBe(false);
-    expect((await call('DOC_OPEN', { docId: 'js-locked-2', buffer: locked(), password: 'nope' })).success).toBe(false);
-    expect((await call('DOC_OPEN', { docId: 'js-locked-3', buffer: locked(), password: 'secret' })).success).toBe(true);
+    expect((await call('DOC_OPEN', { docId: 'js-locked-1', buffer: locked() })).success).toBe(
+      false
+    );
+    expect(
+      (await call('DOC_OPEN', { docId: 'js-locked-2', buffer: locked(), password: 'nope' })).success
+    ).toBe(false);
+    expect(
+      (await call('DOC_OPEN', { docId: 'js-locked-3', buffer: locked(), password: 'secret' }))
+        .success
+    ).toBe(true);
     expect(order).toEqual(['disableJS', 'disableJS', 'authenticate', 'disableJS', 'authenticate']);
     await call('DOC_CLOSE', { docId: 'js-locked-3' });
   });

@@ -43,7 +43,9 @@ const scrollFrames = Number(arg('scroll-frames', 30));
 const cdpPort = Number(arg('cdp-port', 9339));
 
 const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
-const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, label: `PERF-${pages}` }));
+const pdf = Buffer.from(
+  createSyntheticPdf({ pageCount: pages, content: true, label: `PERF-${pages}` })
+);
 
 // ---- static server for a built folder ------------------------------------------
 const MIME = {
@@ -66,7 +68,10 @@ if (dir) {
       let file = normalize(join(dir, path === '/' ? 'index.html' : path));
       if (!file.startsWith(normalize(dir))) throw new Error('outside');
       if (!(await stat(file).catch(() => null))?.isFile()) file = join(dir, 'index.html');
-      res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+      res.writeHead(200, {
+        'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+        'cache-control': 'no-store',
+      });
       res.end(await readFile(file));
     } catch {
       res.writeHead(404).end();
@@ -113,14 +118,25 @@ async function attachPdfWorker(cdp) {
   const { targetInfos } = await cdp.send('Target.getTargets');
   const pageTarget = targetInfos.find((t) => t.type === 'page' && t.url.startsWith(url));
   if (!pageTarget) throw new Error('page target not found');
-  const { sessionId: pageSession } = await cdp.send('Target.attachToTarget', { targetId: pageTarget.targetId, flatten: true });
+  const { sessionId: pageSession } = await cdp.send('Target.attachToTarget', {
+    targetId: pageTarget.targetId,
+    flatten: true,
+  });
   const found = new Promise((resolve) => {
     cdp.on((m) => {
-      if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.url.includes('pdf.worker')) resolve(m.params.sessionId);
+      if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.url.includes('pdf.worker'))
+        resolve(m.params.sessionId);
     });
   });
-  await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, pageSession);
-  return Promise.race([found, new Promise((_, rej) => setTimeout(() => rej(new Error('pdf worker not found')), 5000))]);
+  await cdp.send(
+    'Target.setAutoAttach',
+    { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
+    pageSession
+  );
+  return Promise.race([
+    found,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('pdf worker not found')), 5000)),
+  ]);
 }
 
 async function workerHeap(cdp, session, gc = false) {
@@ -130,15 +146,32 @@ async function workerHeap(cdp, session, gc = false) {
     await cdp.send('HeapProfiler.collectGarbage', {}, session);
   }
   const heap = await cdp.send('Runtime.getHeapUsage', {}, session);
-  const proto = await cdp.send('Runtime.evaluate', { expression: 'WebAssembly.Memory.prototype' }, session);
-  const q = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.result.objectId }, session);
+  const proto = await cdp.send(
+    'Runtime.evaluate',
+    { expression: 'WebAssembly.Memory.prototype' },
+    session
+  );
+  const q = await cdp.send(
+    'Runtime.queryObjects',
+    { prototypeObjectId: proto.result.objectId },
+    session
+  );
   const r = await cdp.send(
     'Runtime.callFunctionOn',
-    { objectId: q.objects.objectId, functionDeclaration: 'function(){ return this.map((m) => m.buffer.byteLength); }', returnByValue: true },
+    {
+      objectId: q.objects.objectId,
+      functionDeclaration: 'function(){ return this.map((m) => m.buffer.byteLength); }',
+      returnByValue: true,
+    },
     session
   );
   const wasm = r.result.value;
-  return { jsUsedBytes: heap.usedSize, jsTotalBytes: heap.totalSize, wasmBytes: wasm.reduce((a, b) => a + b, 0), wasmMemories: wasm.length };
+  return {
+    jsUsedBytes: heap.usedSize,
+    jsTotalBytes: heap.totalSize,
+    wasmBytes: wasm.reduce((a, b) => a + b, 0),
+    wasmMemories: wasm.length,
+  };
 }
 
 // ---- in-page helpers ---------------------------------------------------------------
@@ -146,11 +179,19 @@ function initScript() {
   const w = window;
   w.__h2bLongTasks = [];
   new PerformanceObserver((list) => {
-    for (const e of list.getEntries()) w.__h2bLongTasks.push({ startTime: e.startTime, duration: e.duration });
+    for (const e of list.getEntries())
+      w.__h2bLongTasks.push({ startTime: e.startTime, duration: e.duration });
   }).observe({ type: 'longtask', buffered: true });
   document.addEventListener('change', () => (w.__h2bFileChangeAt ??= performance.now()), true);
   // Count main <-> worker messages (the metrics poll itself is not counted)
-  const m = (w.__h2bMsgs = { sent: {}, sentTotal: 0, recv: 0, outstanding: 0, lastSentAt: 0, lastRecvAt: 0 });
+  const m = (w.__h2bMsgs = {
+    sent: {},
+    sentTotal: 0,
+    recv: 0,
+    outstanding: 0,
+    lastSentAt: 0,
+    lastRecvAt: 0,
+  });
   const Base = w.Worker;
   w.Worker = class extends Base {
     constructor(...a) {
@@ -184,7 +225,8 @@ async function waitQuiet(page, timeoutMs = 180_000, quietMs = 600) {
         const tick = () => {
           const t = performance.now();
           const last = Math.max(m.lastSentAt, m.lastRecvAt);
-          if (m.outstanding === 0 && t - last >= quiet) return resolve({ idle: true, lastActivityAt: last });
+          if (m.outstanding === 0 && t - last >= quiet)
+            return resolve({ idle: true, lastActivityAt: last });
           if (t - start > timeout) return resolve({ idle: false, outstanding: m.outstanding });
           setTimeout(tick, 20);
         };
@@ -227,7 +269,12 @@ async function pageWhite(page, pageIndex, grid = 8) {
           const b = cv.getBoundingClientRect();
           const d = cv
             .getContext('2d')
-            .getImageData(Math.floor(((x - b.left) * cv.width) / b.width), Math.floor(((y - b.top) * cv.height) / b.height), 1, 1).data;
+            .getImageData(
+              Math.floor(((x - b.left) * cv.width) / b.width),
+              Math.floor(((y - b.top) * cv.height) / b.height),
+              1,
+              1
+            ).data;
           if (d[0] === 255 && d[1] === 255 && d[2] === 255) white++;
         }
       }
@@ -277,7 +324,10 @@ async function openAndMeasure(page) {
   const state = await page.evaluate(() => ({
     t0: window.__h2bFileChangeAt,
     msgs: { ...window.__h2bMsgs },
-    longTasks: window.__h2bLongTasks.map((t) => ({ start: t.startTime, ms: Math.round(t.duration) })),
+    longTasks: window.__h2bLongTasks.map((t) => ({
+      start: t.startTime,
+      ms: Math.round(t.duration),
+    })),
   }));
   const t0 = state.t0;
   return {
@@ -288,7 +338,9 @@ async function openAndMeasure(page) {
     messagesSentTotal: state.msgs.sentTotal,
     messagesReceived: state.msgs.recv,
     longTasksAfterChange: state.longTasks.filter((t) => t.start > t0).map((t) => t.ms),
-    longTaskAtChange: state.longTasks.filter((t) => t.start <= t0 && t.start + t.ms >= t0).map((t) => t.ms),
+    longTaskAtChange: state.longTasks
+      .filter((t) => t.start <= t0 && t.start + t.ms >= t0)
+      .map((t) => t.ms),
   };
 }
 
@@ -310,7 +362,10 @@ function tileStats(m) {
 const browser = await chromium.launch({ args: [`--remote-debugging-port=${cdpPort}`] });
 try {
   for (let run = 1; run <= runs; run++) {
-    const context = await browser.newContext({ deviceScaleFactor: dpr, viewport: { width: 1280, height: 720 } });
+    const context = await browser.newContext({
+      deviceScaleFactor: dpr,
+      viewport: { width: 1280, height: 720 },
+    });
     const page = await context.newPage();
     await page.addInitScript(initScript);
     await page.goto(url);
@@ -346,7 +401,12 @@ try {
                 const t = performance.now();
                 const last = Math.max(m.lastSentAt, m.lastRecvAt, stopAt);
                 if (m.outstanding === 0 && t - last >= 500) {
-                  resolve({ stopAt, drainMs: Math.round(last - stopAt), outstandingAtStop, sentDuringScrollAndDrain: m.sentTotal - sentBefore });
+                  resolve({
+                    stopAt,
+                    drainMs: Math.round(last - stopAt),
+                    outstandingAtStop,
+                    sentDuringScrollAndDrain: m.sentTotal - sentBefore,
+                  });
                 } else setTimeout(check, 5);
               };
               const outstandingAtStop = m.outstanding;
@@ -369,10 +429,13 @@ try {
         let rendered = 0;
         let positions = 0;
         for (let k = 1; k <= 200 && rendered < 500; k++) {
-          await page.evaluate((f) => {
-            const el = document.querySelector('[data-testid="viewer-container"]');
-            el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
-          }, (k * 0.0137) % 1);
+          await page.evaluate(
+            (f) => {
+              const el = document.querySelector('[data-testid="viewer-container"]');
+              el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
+            },
+            (k * 0.0137) % 1
+          );
           positions++;
           await waitQuiet(page, 60_000, 300);
           rendered = (await workerMetrics(page)).tileRenders;
@@ -395,26 +458,41 @@ try {
       await waitQuiet(page);
       out.canvas = await page.evaluate(() => {
         const all = Array.from(document.querySelectorAll('canvas'));
-        const pagesC = Array.from(document.querySelectorAll('[data-testid="page-container"] canvas'));
+        const pagesC = Array.from(
+          document.querySelectorAll('[data-testid="page-container"] canvas')
+        );
         const bytes = (cs) => cs.reduce((s, c) => s + c.width * c.height * 4, 0);
-        return { pageCanvases: pagesC.length, pageMB: +(bytes(pagesC) / 2 ** 20).toFixed(1), allMB: +(bytes(all) / 2 ** 20).toFixed(1) };
+        return {
+          pageCanvases: pagesC.length,
+          pageMB: +(bytes(pagesC) / 2 ** 20).toFixed(1),
+          allMB: +(bytes(all) / 2 ** 20).toFixed(1),
+        };
       });
       out.visibleWhite = await pageWhite(page, 0, 12);
       // Worst case for whole-page canvases: the window spans two pages (page 1/2 border mid-screen)
       await page.evaluate(() => {
         const el = document.querySelector('[data-testid="viewer-container"]');
-        const second = document.querySelector('[data-testid="page-container"][data-page-index="1"]');
+        const second = document.querySelector(
+          '[data-testid="page-container"][data-page-index="1"]'
+        );
         const first = document.querySelector('[data-testid="page-container"][data-page-index="0"]');
-        const border = first.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop;
+        const border =
+          first.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop;
         el.scrollTop = border - el.clientHeight / 2;
         return Boolean(second);
       });
       await waitQuiet(page);
       out.canvasAtPageBorder = await page.evaluate(() => {
-        const pagesC = Array.from(document.querySelectorAll('[data-testid="page-container"] canvas'));
+        const pagesC = Array.from(
+          document.querySelectorAll('[data-testid="page-container"] canvas')
+        );
         const all = Array.from(document.querySelectorAll('canvas'));
         const bytes = (cs) => cs.reduce((s, c) => s + c.width * c.height * 4, 0);
-        return { pageCanvases: pagesC.length, pageMB: +(bytes(pagesC) / 2 ** 20).toFixed(1), allMB: +(bytes(all) / 2 ** 20).toFixed(1) };
+        return {
+          pageCanvases: pagesC.length,
+          pageMB: +(bytes(pagesC) / 2 ** 20).toFixed(1),
+          allMB: +(bytes(all) / 2 ** 20).toFixed(1),
+        };
       });
       out.borderWhite = [await pageWhite(page, 0, 12), await pageWhite(page, 1, 12)];
     }

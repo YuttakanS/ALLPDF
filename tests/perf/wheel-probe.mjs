@@ -34,7 +34,9 @@ const rotate = Number(arg('rotate', 0));
 const SIZES = { letter: { width: 612, height: 792 }, a4: { width: 595, height: 842 } };
 
 const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
-const pdf = Buffer.from(createSyntheticPdf({ pageCount: 6, content: true, seed: 5, ...SIZES[size] }));
+const pdf = Buffer.from(
+  createSyntheticPdf({ pageCount: 6, content: true, seed: 5, ...SIZES[size] })
+);
 
 async function waitIdle(page, timeoutMs = 60_000, quietMs = 500) {
   const start = Date.now();
@@ -53,16 +55,22 @@ async function waitIdle(page, timeoutMs = 60_000, quietMs = 500) {
 const summary = [];
 for (let run = 1; run <= runs; run++) {
   const browser = await chromium.launch();
-  const context = await browser.newContext({ ...devices['Desktop Chrome'], deviceScaleFactor: dpr });
+  const context = await browser.newContext({
+    ...devices['Desktop Chrome'],
+    deviceScaleFactor: dpr,
+  });
   const page = await context.newPage();
   await page.addInitScript(() => {
     window.__wheelLongTasks = [];
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) window.__wheelLongTasks.push({ startTime: e.startTime, duration: e.duration });
+      for (const e of list.getEntries())
+        window.__wheelLongTasks.push({ startTime: e.startTime, duration: e.duration });
     }).observe({ type: 'longtask', buffered: true });
   });
   await page.goto(url);
-  await page.getByTestId('file-input').setInputFiles({ name: 'w.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await page
+    .getByTestId('file-input')
+    .setInputFiles({ name: 'w.pdf', mimeType: 'application/pdf', buffer: pdf });
   await page.getByTestId('page-count').filter({ hasText: '/ 6' }).waitFor();
   await waitIdle(page);
   const display = page.getByTestId('zoom-display');
@@ -71,7 +79,10 @@ for (let run = 1; run <= runs; run++) {
     await page.waitForTimeout(60);
   }
   await waitIdle(page);
-  if (throttle > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
+  if (throttle > 1)
+    await (
+      await context.newCDPSession(page)
+    ).send('Emulation.setCPUThrottlingRate', { rate: throttle });
   const box = await page.getByTestId('viewer-container').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   if (trace) await browser.startTracing(page, { categories: TRACE_CATEGORIES });
@@ -85,8 +96,17 @@ for (let run = 1; run <= runs; run++) {
     const tasks = (await page.evaluate(() => window.__wheelLongTasks))
       .filter((t) => t.duration > 50 && t.startTime >= from)
       .map((t) => Math.round(t.duration));
-    const result = { run, dpr, zoom: parseInt(await display.innerText(), 10), size, throttle, rotate, longTasks: tasks };
-    if (trace) result.trace = analyzeTrace(JSON.parse((await browser.stopTracing()).toString('utf8')), 50);
+    const result = {
+      run,
+      dpr,
+      zoom: parseInt(await display.innerText(), 10),
+      size,
+      throttle,
+      rotate,
+      longTasks: tasks,
+    };
+    if (trace)
+      result.trace = analyzeTrace(JSON.parse((await browser.stopTracing()).toString('utf8')), 50);
     console.log(`[ROTATE-PROBE] ${JSON.stringify(result)}`);
     await browser.close();
     continue;
@@ -107,7 +127,9 @@ for (let run = 1; run <= runs; run++) {
     () => document.querySelectorAll('[data-testid="page-container"] canvas').length
   );
   const inDir = (from, to) =>
-    all.filter((t) => t.duration > 50 && t.startTime >= from && t.startTime < to).map((t) => Math.round(t.duration));
+    all
+      .filter((t) => t.duration > 50 && t.startTime >= from && t.startTime < to)
+      .map((t) => Math.round(t.duration));
   const result = {
     run,
     dpr,
@@ -126,4 +148,6 @@ for (let run = 1; run <= runs; run++) {
   console.log(`[WHEEL-PROBE] ${JSON.stringify(result)}`);
   await browser.close();
 }
-console.log(`[WHEEL-PROBE-SUMMARY] ${JSON.stringify({ url, dpr, zoom, size, throttle, runs, longTasksDownUp: summary })}`);
+console.log(
+  `[WHEEL-PROBE-SUMMARY] ${JSON.stringify({ url, dpr, zoom, size, throttle, runs, longTasksDownUp: summary })}`
+);

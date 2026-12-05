@@ -1,9 +1,5 @@
 import type { PageExportSpec, PageSize } from '../shared/protocol';
-import {
-  WorkerClient,
-  type IWorkerTransport,
-  getDefaultWorkerClient,
-} from './worker-client';
+import { WorkerClient, type IWorkerTransport, getDefaultWorkerClient } from './worker-client';
 
 export interface OpenPdfOptions {
   password?: string;
@@ -20,12 +16,7 @@ export class PdfDocument {
   private readonly _ownsClient: boolean;
   private _isClosed = false;
 
-  private constructor(
-    docId: string,
-    pageCount: number,
-    client: WorkerClient,
-    ownsClient = false
-  ) {
+  private constructor(docId: string, pageCount: number, client: WorkerClient, ownsClient = false) {
     this._docId = docId;
     this._pageCount = pageCount;
     this._client = client;
@@ -120,7 +111,9 @@ export class PdfDocument {
   /**
    * Builds an output PDF containing the specified page references across open documents.
    */
-  async exportPages(pages: PageExportSpec[]): Promise<import('../shared/protocol').DocExportPagesResult> {
+  async exportPages(
+    pages: PageExportSpec[]
+  ): Promise<import('../shared/protocol').DocExportPagesResult> {
     if (this._isClosed) {
       throw new Error(`Cannot export pages: document ${this._docId} has been closed.`);
     }

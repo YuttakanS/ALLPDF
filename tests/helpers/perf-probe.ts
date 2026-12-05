@@ -99,7 +99,11 @@ export async function waitForWorkerIdle(
   return { idle: false, waitedMs: Date.now() - start, pendingAtEnd: pending };
 }
 
-export async function longTasksBetween(page: Page, from: number, to: number): Promise<LongTaskEntry[]> {
+export async function longTasksBetween(
+  page: Page,
+  from: number,
+  to: number
+): Promise<LongTaskEntry[]> {
   return page.evaluate(
     ([a, b]) =>
       ((window as ProbeWindow).__h0LongTasks ?? []).filter(
@@ -127,7 +131,8 @@ export function tileStats(m: ClientMetricsSnapshot): TileStats {
     uniqueTiles: unique,
     rendersPerTile: unique === 0 ? 0 : Math.round((m.tileRenders / unique) * 100) / 100,
     maxRendersOneTile: counts.length === 0 ? 0 : Math.max(...counts),
-    avgRenderMs: m.tileRenders === 0 ? 0 : Math.round((m.tileRenderMsTotal / m.tileRenders) * 10) / 10,
+    avgRenderMs:
+      m.tileRenders === 0 ? 0 : Math.round((m.tileRenderMsTotal / m.tileRenders) * 10) / 10,
     maxRenderMs: m.tileRenderMsMax,
     queuePeak: m.clientPendingPeak,
   };
@@ -198,10 +203,14 @@ export async function whiteSamplesInVisiblePart(
   );
 }
 /** Backing-store bytes of all canvases (RGBA, 4 bytes per pixel). */
-export async function canvasBytes(page: Page): Promise<{ pageCanvases: number; pageBytes: number; allBytes: number; largestBytes: number }> {
+export async function canvasBytes(
+  page: Page
+): Promise<{ pageCanvases: number; pageBytes: number; allBytes: number; largestBytes: number }> {
   return page.evaluate(() => {
     const all = Array.from(document.querySelectorAll('canvas'));
-    const pages = Array.from(document.querySelectorAll('[data-testid="page-container"] canvas')) as HTMLCanvasElement[];
+    const pages = Array.from(
+      document.querySelectorAll('[data-testid="page-container"] canvas')
+    ) as HTMLCanvasElement[];
     const bytes = (cs: HTMLCanvasElement[]) => cs.reduce((s, c) => s + c.width * c.height * 4, 0);
     return {
       pageCanvases: pages.length,
@@ -220,7 +229,11 @@ export async function jsHeapBytes(page: Page): Promise<number | null> {
 }
 
 /** Clicks zoom-in until the zoom display shows `targetPercent`. */
-export async function zoomTo(page: Page, targetPercent: number, clickDelayMs = 60): Promise<number> {
+export async function zoomTo(
+  page: Page,
+  targetPercent: number,
+  clickDelayMs = 60
+): Promise<number> {
   const display = page.getByTestId('zoom-display');
   let clicks = 0;
   for (let i = 0; i < 40; i++) {
@@ -275,7 +288,8 @@ export async function getTileDebug(page: Page, reset = false): Promise<TileDebug
 export async function failNextTiles(page: Page, n: number): Promise<void> {
   await page.evaluate((count) => {
     const hook = (window as ProbeWindow).__ALLPDF_DEBUG__?.failNextTiles;
-    if (!hook) throw new Error('window.__ALLPDF_DEBUG__.failNextTiles missing: not an H2a.1 metrics build');
+    if (!hook)
+      throw new Error('window.__ALLPDF_DEBUG__.failNextTiles missing: not an H2a.1 metrics build');
     hook(count);
   }, n);
 }
@@ -283,7 +297,9 @@ export async function failNextTiles(page: Page, n: number): Promise<void> {
 /** Source page indices of the page containers that overlap the visible viewer area. */
 export async function visiblePageIndices(page: Page): Promise<number[]> {
   return page.evaluate(() => {
-    const c = (document.querySelector('[data-testid="viewer-container"]') as HTMLElement).getBoundingClientRect();
+    const c = (
+      document.querySelector('[data-testid="viewer-container"]') as HTMLElement
+    ).getBoundingClientRect();
     return Array.from(document.querySelectorAll<HTMLElement>('[data-testid="page-container"]'))
       .filter((el) => {
         const r = el.getBoundingClientRect();
@@ -299,7 +315,11 @@ export async function visiblePageIndices(page: Page): Promise<number[]> {
  * change event fires. Playwright's setInputFiles instead builds the File inside the
  * change event's task, which adds ~100 ms of harness work to that task (ADR-002).
  */
-export async function chooseFileLikeBrowser(page: Page, bytes: ArrayBuffer | Uint8Array, name: string): Promise<void> {
+export async function chooseFileLikeBrowser(
+  page: Page,
+  bytes: ArrayBuffer | Uint8Array,
+  name: string
+): Promise<void> {
   await page.evaluate(
     ([b64, fileName]) => {
       const bin = atob(b64 as string);

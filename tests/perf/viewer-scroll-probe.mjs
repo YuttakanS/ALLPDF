@@ -30,14 +30,21 @@ const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, width: 612, heigh
 const summary = [];
 for (let run = 1; run <= runs; run++) {
   const browser = await chromium.launch();
-  const context = await browser.newContext({ ...devices['Desktop Chrome'], deviceScaleFactor: dpr });
+  const context = await browser.newContext({
+    ...devices['Desktop Chrome'],
+    deviceScaleFactor: dpr,
+  });
   const page = await context.newPage();
-  if (throttle > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
+  if (throttle > 1)
+    await (
+      await context.newCDPSession(page)
+    ).send('Emulation.setCPUThrottlingRate', { rate: throttle });
   await page.addInitScript(() => {
     window.__probeLongTasks = [];
     window.__probeSteps = [];
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) window.__probeLongTasks.push({ startTime: e.startTime, duration: e.duration });
+      for (const e of list.getEntries())
+        window.__probeLongTasks.push({ startTime: e.startTime, duration: e.duration });
     }).observe({ type: 'longtask', buffered: true });
   });
   if (trace) await browser.startTracing(page, { categories: TRACE_CATEGORIES });
@@ -49,10 +56,15 @@ for (let run = 1; run <= runs; run++) {
 
   // H5: `?synthetic=N` exists in the dev server only; the same file goes in by the input
   await page.goto(new URL('/', url).href);
-  await page.getByTestId('file-input').setInputFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await page
+    .getByTestId('file-input')
+    .setInputFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: pdf });
   await step('goto-done');
   const container = page.getByTestId('viewer-container');
-  await page.locator('[data-testid="page-container"][data-page-index="0"] canvas').first().waitFor({ timeout: 60_000 });
+  await page
+    .locator('[data-testid="page-container"][data-page-index="0"] canvas')
+    .first()
+    .waitFor({ timeout: 60_000 });
   await step('first-canvas');
   for (let i = 1; i <= 6; i++) {
     await step(`jump-${i}`);
@@ -65,9 +77,14 @@ for (let run = 1; run <= runs; run++) {
   await container.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-  await page.locator(`[data-testid="page-container"][data-page-index="${pages - 1}"]`).waitFor({ timeout: 30_000 });
+  await page
+    .locator(`[data-testid="page-container"][data-page-index="${pages - 1}"]`)
+    .waitFor({ timeout: 30_000 });
   await step('end');
-  const { longTasks, steps } = await page.evaluate(() => ({ longTasks: window.__probeLongTasks, steps: window.__probeSteps }));
+  const { longTasks, steps } = await page.evaluate(() => ({
+    longTasks: window.__probeLongTasks,
+    steps: window.__probeSteps,
+  }));
   const stepOf = (t) => [...steps].reverse().find((s) => s.at <= t)?.name ?? 'before-goto-done';
   const result = {
     run,
@@ -75,7 +92,11 @@ for (let run = 1; run <= runs; run++) {
     dpr,
     longTasks: longTasks
       .filter((t) => t.duration > 50)
-      .map((t) => ({ startMs: Math.round(t.startTime), ms: Math.round(t.duration), step: stepOf(t.startTime) })),
+      .map((t) => ({
+        startMs: Math.round(t.startTime),
+        ms: Math.round(t.duration),
+        step: stepOf(t.startTime),
+      })),
     steps: steps.map((s) => [s.name, Math.round(s.at)]),
   };
   if (trace) {
@@ -88,4 +109,6 @@ for (let run = 1; run <= runs; run++) {
   console.log(`[VIEWER-PROBE] ${JSON.stringify(result)}`);
   await browser.close();
 }
-console.log(`[VIEWER-PROBE-SUMMARY] ${JSON.stringify({ url, throttle, dpr, runs, longTasksPerRun: summary })}`);
+console.log(
+  `[VIEWER-PROBE-SUMMARY] ${JSON.stringify({ url, throttle, dpr, runs, longTasksPerRun: summary })}`
+);

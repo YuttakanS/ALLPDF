@@ -1,11 +1,7 @@
 import React, { memo } from 'react';
 import { useI18n } from '../i18n';
 import { countRender } from '../state/render-counters';
-import {
-  selectActivePageCount,
-  selectCanRedo,
-  selectCanUndo,
-} from '../state/selectors';
+import { selectActivePageCount, selectCanRedo, selectCanUndo } from '../state/selectors';
 import { useSessionSelector, useSessionStore } from '../state/session-store';
 import { useViewerCommands } from '../state/use-viewer-commands';
 import { Icon } from './icons';
@@ -37,8 +33,12 @@ const TileCounter: React.FC = () => {
   const tileRenderCount = useSessionSelector((s) => s.tileRenderCount);
   const session = useSessionSelector((s) => s.session);
   return (
-    <span data-testid="live-tile-count" style={{ fontSize: '0.8rem', color: '#666', marginLeft: '12px' }}>
-      {t('toolbar.renderedTiles')}: {tileRenderCount} | {t('toolbar.cached')}: {session?.tileCache.size ?? 0}
+    <span
+      data-testid="live-tile-count"
+      style={{ fontSize: '0.8rem', color: '#666', marginLeft: '12px' }}
+    >
+      {t('toolbar.renderedTiles')}: {tileRenderCount} | {t('toolbar.cached')}:{' '}
+      {session?.tileCache.size ?? 0}
     </span>
   );
 };
@@ -92,7 +92,11 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
       </button>
 
       {/* Zoom controls */}
-      <button onClick={() => store.zoomOut()} data-testid="zoom-out-btn" title={t('toolbar.zoomOut')}>
+      <button
+        onClick={() => store.zoomOut()}
+        data-testid="zoom-out-btn"
+        title={t('toolbar.zoomOut')}
+      >
         -
       </button>
       <span data-testid="zoom-display" style={{ minWidth: '44px', textAlign: 'center' }}>
@@ -101,10 +105,18 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
       <button onClick={() => store.zoomIn()} data-testid="zoom-in-btn" title={t('toolbar.zoomIn')}>
         +
       </button>
-      <button onClick={() => store.fitWidth()} data-testid="fit-width-btn" title={t('toolbar.fitWidth')}>
+      <button
+        onClick={() => store.fitWidth()}
+        data-testid="fit-width-btn"
+        title={t('toolbar.fitWidth')}
+      >
         {t('toolbar.fitWidth')}
       </button>
-      <button onClick={() => store.fitPage()} data-testid="fit-page-btn" title={t('toolbar.fitPage')}>
+      <button
+        onClick={() => store.fitPage()}
+        data-testid="fit-page-btn"
+        title={t('toolbar.fitPage')}
+      >
         {t('toolbar.fitPage')}
       </button>
 
@@ -115,7 +127,11 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
           disabled={!canUndo}
           data-testid="undo-btn"
           title={t('toolbar.undo')}
-          style={{ padding: '4px 8px', cursor: canUndo ? 'pointer' : 'not-allowed', opacity: canUndo ? 1 : 0.5 }}
+          style={{
+            padding: '4px 8px',
+            cursor: canUndo ? 'pointer' : 'not-allowed',
+            opacity: canUndo ? 1 : 0.5,
+          }}
         >
           <Icon name="undo" /> {t('toolbar.undo')}
         </button>
@@ -124,7 +140,11 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
           disabled={!canRedo}
           data-testid="redo-btn"
           title={t('toolbar.redo')}
-          style={{ padding: '4px 8px', cursor: canRedo ? 'pointer' : 'not-allowed', opacity: canRedo ? 1 : 0.5 }}
+          style={{
+            padding: '4px 8px',
+            cursor: canRedo ? 'pointer' : 'not-allowed',
+            opacity: canRedo ? 1 : 0.5,
+          }}
         >
           <Icon name="redo" /> {t('toolbar.redo')}
         </button>
@@ -132,13 +152,25 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
 
       {/* Page Operations Actions */}
       <div style={groupStyle}>
-        <button onClick={() => commands.rotate(90)} data-testid="rotate-cw-btn" title={t('toolbar.rotateCw')}>
+        <button
+          onClick={() => commands.rotate(90)}
+          data-testid="rotate-cw-btn"
+          title={t('toolbar.rotateCw')}
+        >
           <Icon name="rotateCw" /> 90°
         </button>
-        <button onClick={() => commands.rotate(-90)} data-testid="rotate-ccw-btn" title={t('toolbar.rotateCcw')}>
+        <button
+          onClick={() => commands.rotate(-90)}
+          data-testid="rotate-ccw-btn"
+          title={t('toolbar.rotateCcw')}
+        >
           <Icon name="rotateCcw" /> -90°
         </button>
-        <button onClick={() => commands.rotate(180)} data-testid="rotate-180-btn" title={t('toolbar.rotate180')}>
+        <button
+          onClick={() => commands.rotate(180)}
+          data-testid="rotate-180-btn"
+          title={t('toolbar.rotate180')}
+        >
           180°
         </button>
         <button
@@ -152,7 +184,11 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
         <button onClick={commands.moveUp} data-testid="move-up-btn" title={t('toolbar.moveUp')}>
           <Icon name="arrowUp" /> {t('toolbar.moveUp')}
         </button>
-        <button onClick={commands.moveDown} data-testid="move-down-btn" title={t('toolbar.moveDown')}>
+        <button
+          onClick={commands.moveDown}
+          data-testid="move-down-btn"
+          title={t('toolbar.moveDown')}
+        >
           <Icon name="arrowDown" /> {t('toolbar.moveDown')}
         </button>
       </div>
@@ -261,7 +297,10 @@ export const Toolbar = memo(function Toolbar({ onMergeClick }: ToolbarProps) {
             onChange={(e) => store.setPageInput(e.target.value)}
             style={{ width: '42px', textAlign: 'center' }}
           />
-          <span data-testid="page-count"> {t('toolbar.of')} {pageCount}</span>
+          <span data-testid="page-count">
+            {' '}
+            {t('toolbar.of')} {pageCount}
+          </span>
         </form>
         <TileCounter />
       </div>

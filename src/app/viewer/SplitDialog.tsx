@@ -195,9 +195,7 @@ export const SplitDialog: React.FC<SplitDialogProps> = ({
                 fontSize: '0.9rem',
               }}
             />
-            <span style={{ fontSize: '0.75rem', color: '#70757a' }}>
-              {t('split.rangeHelp')}
-            </span>
+            <span style={{ fontSize: '0.75rem', color: '#70757a' }}>{t('split.rangeHelp')}</span>
           </div>
         )}
 
@@ -233,7 +231,9 @@ export const SplitDialog: React.FC<SplitDialogProps> = ({
               })}
             </p>
             <div style={{ display: 'flex', gap: '16px', marginTop: '4px' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+              <label
+                style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
+              >
                 <input
                   type="radio"
                   name="selectedMode"
@@ -242,7 +242,9 @@ export const SplitDialog: React.FC<SplitDialogProps> = ({
                 />
                 <span style={{ fontSize: '0.875rem' }}>{t('split.selectedIndividual')}</span>
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+              <label
+                style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
+              >
                 <input
                   type="radio"
                   name="selectedMode"

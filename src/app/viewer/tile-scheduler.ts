@@ -454,7 +454,9 @@ export interface PageTileDebug {
   missing: string[];
 }
 
-export const tileDebugPages: Map<object, () => PageTileDebug> | null = __ALLPDF_METRICS__ ? new Map() : null;
+export const tileDebugPages: Map<object, () => PageTileDebug> | null = __ALLPDF_METRICS__
+  ? new Map()
+  : null;
 
 let debugScheduler: TileScheduler | null = null;
 
@@ -478,10 +480,12 @@ if (__ALLPDF_METRICS__ && typeof window !== 'undefined') {
       const s = debugScheduler;
       const stats = s?.stats ?? null;
       const snapshot = {
-        scheduler: s && stats ? { ...stats, pending: s.pending, inFlight: s.sentAndUnfinished } : null,
+        scheduler:
+          s && stats ? { ...stats, pending: s.pending, inFlight: s.sentAndUnfinished } : null,
         pages: Array.from(tileDebugPages?.values() ?? [], (f) => f()),
       };
-      if (reset && stats) for (const k of Object.keys(stats) as Array<keyof TileSchedulerStats>) stats[k] = 0;
+      if (reset && stats)
+        for (const k of Object.keys(stats) as Array<keyof TileSchedulerStats>) stats[k] = 0;
       return snapshot;
     },
     failNextTiles: (n: number) => {

@@ -72,7 +72,8 @@ export const en: Record<TranslationKey, string> = {
   'toast.moveSuccess': 'Pages reordered',
   'toast.mergeSuccess': 'Document added ({count} pages)',
   'toast.removeDocSuccess': 'Document removed',
-  'toast.fileTooLarge': '"{name}" was not added: the file is too large ({size} MB). The maximum is {max} MB.',
+  'toast.fileTooLarge':
+    '"{name}" was not added: the file is too large ({size} MB). The maximum is {max} MB.',
   'toast.totalTooLarge':
     '"{name}" was not added: the open files together would be larger than {max} MB. Remove a document you do not need, or open this file on its own.',
   'toast.mergeFailed': '"{name}" was not added: {reason}',
@@ -84,7 +85,8 @@ export const en: Record<TranslationKey, string> = {
   'toast.exportCancelled': 'The export of "{name}" was cancelled because you opened another file',
   'toast.splitCancelled': 'The split of "{name}" was cancelled because you opened another file',
   'warning.OUTLINES_DROPPED': 'The exported file does not have the bookmarks of "{name}"',
-  'warning.METADATA_MERGED': 'The exported file has the document details (title, author) of the main file, not of "{name}"',
+  'warning.METADATA_MERGED':
+    'The exported file has the document details (title, author) of the main file, not of "{name}"',
   'warning.LINKS_DROPPED': 'Some links of "{name}" are not in the exported file',
   'warning.dismiss': 'Dismiss warning',
   'doc.untitled': 'Untitled document',
@@ -113,7 +115,8 @@ export const en: Record<TranslationKey, string> = {
   'dropzone.release': 'Release to open the file',
   'dropzone.choose': 'Choose a PDF file',
   'open.notPdf': 'The dropped file is not a PDF, so it was not opened.',
-  'open.extraFilesIgnored': 'Opened only "{name}". {count} other file(s) were not opened (one file at a time).',
+  'open.extraFilesIgnored':
+    'Opened only "{name}". {count} other file(s) were not opened (one file at a time).',
   'app.title': 'ALLPDF - Thai-first PDF Web Toolkit',
   'app.tagline': 'Processed 100% in your browser',
   'app.isolated': 'Isolated:',

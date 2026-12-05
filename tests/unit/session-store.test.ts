@@ -64,7 +64,11 @@ describe('H1a: SessionStore', () => {
     store.rotate(90);
     store.setFlag('showHelpDialog', true);
     store.showToast('hello');
-    sessionA!.thumbnailCache.set('x', { width: 99, height: 140, close: () => {} } as unknown as ImageBitmap);
+    sessionA!.thumbnailCache.set('x', {
+      width: 99,
+      height: 140,
+      close: () => {},
+    } as unknown as ImageBitmap);
     expect(selectActivePageCount(store.getState())).toBe(5);
     expect(selectCanUndo(store.getState())).toBe(true);
     expect(store.getState().zoom).toBe(2);
@@ -80,7 +84,9 @@ describe('H1a: SessionStore', () => {
     expect(s.docs.get(docB.docId)).toBe(docB);
     expect(s.docMeta).toEqual({ [docB.docId]: { name: 'b.pdf', pageCount: 5 } });
     expect(selectActivePageCount(s)).toBe(5);
-    expect(selectActivePages(s).every((p) => p.sourceDocId === docB.docId && p.rotationDelta === 0)).toBe(true);
+    expect(
+      selectActivePages(s).every((p) => p.sourceDocId === docB.docId && p.rotationDelta === 0)
+    ).toBe(true);
     expect(selectCanUndo(s)).toBe(false);
     expect(s.currentPageId).toBe(`${docB.docId}_p0`);
 
@@ -157,7 +163,9 @@ describe('H1a: SessionStore', () => {
     await waitFor(() => merged.isClosed);
     expect(store.getState().docs.has(merged.docId)).toBe(false);
     expect(store.getState().docMeta[merged.docId]).toBeUndefined();
-    expect([...store.getState().pageSizes.keys()].some((k) => k.startsWith(`${merged.docId}:`))).toBe(false);
+    expect(
+      [...store.getState().pageSizes.keys()].some((k) => k.startsWith(`${merged.docId}:`))
+    ).toBe(false);
     await waitFor(() => getActiveDocCount() === baseDocs + 1);
     expect(docA.isClosed).toBe(false);
   });
@@ -166,7 +174,13 @@ describe('H1a: SessionStore', () => {
     const store = newStore();
     const docA = await open(2, 13);
     const model = new PageListModel(
-      [0, 1].map((i) => ({ id: `${docA.docId}_p${i}`, sourceDocId: docA.docId, sourcePageIndex: i, rotationDelta: 0 as const, deleted: false })),
+      [0, 1].map((i) => ({
+        id: `${docA.docId}_p${i}`,
+        sourceDocId: docA.docId,
+        sourcePageIndex: i,
+        rotationDelta: 0 as const,
+        deleted: false,
+      })),
       3 // undo history of 3 steps
     );
     await store.openSession(docA, 'a.pdf', { initialPageModel: model });
@@ -291,7 +305,8 @@ describe('H2a: binary search over page layouts', () => {
       return layout;
     });
   }
-  const linearAt = (ls: PageLayout[], y: number) => ls.find((l) => y >= l.top && y <= l.top + l.height);
+  const linearAt = (ls: PageLayout[], y: number) =>
+    ls.find((l) => y >= l.top && y <= l.top + l.height);
   const linearRange = (ls: PageLayout[], top: number, bottom: number) => {
     const inside = ls.filter((l) => l.top + l.height >= top && l.top <= bottom).map((l) => l.index);
     return inside.length ? [inside[0]!, inside[inside.length - 1]! + 1] : null;

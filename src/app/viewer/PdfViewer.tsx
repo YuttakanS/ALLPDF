@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { exportWarningText } from '../errors/export-warnings';
 import { useI18n } from '../i18n';
-import { selectActivePageCount, selectIsMobile, selectSelectedActiveIndices } from '../state/selectors';
+import {
+  selectActivePageCount,
+  selectIsMobile,
+  selectSelectedActiveIndices,
+} from '../state/selectors';
 import { useSessionSelector, useSessionStore } from '../state/session-store';
 import { useViewerCommands } from '../state/use-viewer-commands';
 import { HelpDialog } from './HelpDialog';
@@ -69,7 +73,8 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
       const isHelpKey = e.key === 'F1' || (e.key === '?' && !e.ctrlKey && !e.metaKey);
       const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
       if (dialogs.length > 0) {
-        const onlyHelpOpen = dialogs.length === 1 && dialogs[0]?.getAttribute('data-testid') === 'help-dialog';
+        const onlyHelpOpen =
+          dialogs.length === 1 && dialogs[0]?.getAttribute('data-testid') === 'help-dialog';
         if (!(isHelpKey && onlyHelpOpen)) return;
       }
       if (isHelpKey) {
@@ -202,7 +207,13 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
           <button
             onClick={() => store.setExportWarnings(null)}
             aria-label={t('warning.dismiss')}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#b06000', fontWeight: 600 }}
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: '#b06000',
+              fontWeight: 600,
+            }}
           >
             <Icon name="close" />
           </button>
@@ -239,11 +250,18 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
                   backgroundColor: '#f8f9fa',
                 }}
               >
-                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{t('toolbar.toggleSidebar')}</span>
+                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+                  {t('toolbar.toggleSidebar')}
+                </span>
                 <button
                   data-testid="close-mobile-sheet-btn"
                   onClick={() => store.setFlag('showSidebar', false)}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem' }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '1.1rem',
+                  }}
                 >
                   <Icon name="close" />
                 </button>

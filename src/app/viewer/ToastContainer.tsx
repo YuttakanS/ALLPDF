@@ -35,9 +35,9 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
             ? '#8c1d18'
             : toast.type === 'warning'
               ? '#323232'
-            : toast.type === 'success'
-              ? '#1e4620'
-              : '#202124';
+              : toast.type === 'success'
+                ? '#1e4620'
+                : '#202124';
 
         return (
           <div

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AGING_STEP, PRIORITY, RequestQueue, type QueueEntry } from '../../src/workers/request-queue';
+import {
+  DEFAULT_AGING_STEP,
+  PRIORITY,
+  RequestQueue,
+  type QueueEntry,
+} from '../../src/workers/request-queue';
 
 /** Phase 1H / H2b: the worker's request queue (priority, generations, no starvation). */
 
@@ -14,7 +19,12 @@ function setup(agingStep?: number) {
   return { q, dropped, drain };
 }
 
-const tile = (value: string, generation: number, visible = true, docId = 'a'): QueueEntry<string> => ({
+const tile = (
+  value: string,
+  generation: number,
+  visible = true,
+  docId = 'a'
+): QueueEntry<string> => ({
   value,
   priority: visible ? PRIORITY.visibleTile : PRIORITY.edgeTile,
   docId,
@@ -88,7 +98,9 @@ describe('H2b: RequestQueue', () => {
     }
     expect(servedAt).toBeGreaterThan(0); // tiles go first for a while...
     // ...but the thumbnail waits a bounded number of turns (priority gap * aging step)
-    expect(servedAt).toBeLessThanOrEqual((PRIORITY.thumbnail - PRIORITY.visibleTile) * DEFAULT_AGING_STEP);
+    expect(servedAt).toBeLessThanOrEqual(
+      (PRIORITY.thumbnail - PRIORITY.visibleTile) * DEFAULT_AGING_STEP
+    );
   });
 
   it('an edge tile is not starved by on-screen tiles either', () => {

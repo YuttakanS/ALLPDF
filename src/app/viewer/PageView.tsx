@@ -179,8 +179,14 @@ export const PageView: React.FC<PageViewProps> = ({
     const cols = Math.ceil(canvasW / TILE_SIZE);
     const rows = Math.ceil(canvasH / TILE_SIZE);
     // Rows of the displayed page that overlap the viewport window (CSS px -> device px)
-    const lastRow = Math.max(0, Math.min(rows - 1, Math.floor(((viewportBottom - pageTop) * dpr) / TILE_SIZE)));
-    const firstRow = Math.min(lastRow, Math.max(0, Math.floor(((viewportTop - pageTop) * dpr) / TILE_SIZE)));
+    const lastRow = Math.max(
+      0,
+      Math.min(rows - 1, Math.floor(((viewportBottom - pageTop) * dpr) / TILE_SIZE))
+    );
+    const firstRow = Math.min(
+      lastRow,
+      Math.max(0, Math.floor(((viewportTop - pageTop) * dpr) / TILE_SIZE))
+    );
 
     const view = `${sessionId}|${doc.docId}|${pageIndex}|${scale}|${dpr}`;
     const prefix = `${view}|${rotation}`;

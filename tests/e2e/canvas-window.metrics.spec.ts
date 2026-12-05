@@ -20,7 +20,9 @@ const MiB = 1024 * 1024;
 
 async function open(page: Page, bytes: ArrayBuffer, name: string, pages: number) {
   await page.goto('/');
-  await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
+  await page
+    .getByTestId('file-input')
+    .setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
   await expect(page.getByTestId('page-count')).toHaveText(`/ ${pages}`, { timeout: 15_000 });
 }
 
@@ -28,7 +30,9 @@ async function open(page: Page, bytes: ArrayBuffer, name: string, pages: number)
 async function settled(page: Page) {
   expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
   await expect
-    .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), { timeout: 10_000 })
+    .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), {
+      timeout: 10_000,
+    })
     .toEqual([]);
 }
 
@@ -53,7 +57,9 @@ async function scrollTo(page: Page, top: number) {
 /** Pages with a part on screen */
 async function onScreenPages(page: Page): Promise<number[]> {
   return page.evaluate(() => {
-    const c = (document.querySelector('[data-testid="viewer-container"]') as HTMLElement).getBoundingClientRect();
+    const c = (
+      document.querySelector('[data-testid="viewer-container"]') as HTMLElement
+    ).getBoundingClientRect();
     return Array.from(document.querySelectorAll('[data-testid="page-container"]'))
       .filter((el) => {
         const r = el.getBoundingClientRect();
@@ -79,7 +85,12 @@ test.describe('H2b canvas covers only the viewport window', () => {
       page,
     }) => {
       test.setTimeout(240_000);
-      await open(page, createSyntheticPdf({ pageCount: 100, content: true, label: 'WIN', seed: 21 }), 'win.pdf', 100);
+      await open(
+        page,
+        createSyntheticPdf({ pageCount: 100, content: true, label: 'WIN', seed: 21 }),
+        'win.pdf',
+        100
+      );
       await zoomTo(page, 400);
       await expect(page.getByTestId('zoom-display')).toHaveText('400%');
       await scrollTo(page, 0);
@@ -91,16 +102,24 @@ test.describe('H2b canvas covers only the viewport window', () => {
       await expectNoWhiteOnScreen(page, 'top');
 
       await page.getByTestId('viewer-container').evaluate((el) => {
-        const first = document.querySelector('[data-testid="page-container"][data-page-index="0"]') as HTMLElement;
+        const first = document.querySelector(
+          '[data-testid="page-container"][data-page-index="0"]'
+        ) as HTMLElement;
         el.scrollTop =
-          first.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop - el.clientHeight / 2;
+          first.getBoundingClientRect().bottom -
+          el.getBoundingClientRect().top +
+          el.scrollTop -
+          el.clientHeight / 2;
       });
       await settled(page);
       const border = await canvasBytes(page);
       expect(await onScreenPages(page)).toEqual([0, 1]);
       await expectNoWhiteOnScreen(page, 'border');
 
-      test.info().annotations.push({ type: 'canvas-bytes', description: JSON.stringify({ top, border, wholePage }) });
+      test.info().annotations.push({
+        type: 'canvas-bytes',
+        description: JSON.stringify({ top, border, wholePage }),
+      });
       console.log(`[H2B-CANVAS] ${JSON.stringify({ top, border, wholePage })}`);
       for (const [where, b] of [
         ['top', top],
@@ -114,10 +133,18 @@ test.describe('H2b canvas covers only the viewport window', () => {
     });
   });
 
-  test('400 %: scrolling a page in steps moves the canvas, the picture stays in place', async ({ page }) => {
+  test('400 %: scrolling a page in steps moves the canvas, the picture stays in place', async ({
+    page,
+  }) => {
     test.setTimeout(240_000);
     // Tall pages (8000 CSS px at 400 %) so that the canvas moves many times inside one page
-    const pdf = createSyntheticPdf({ pageCount: 3, content: true, label: 'STEP', seed: 22, height: 2000 });
+    const pdf = createSyntheticPdf({
+      pageCount: 3,
+      content: true,
+      label: 'STEP',
+      seed: 22,
+      height: 2000,
+    });
     await open(page, pdf, 'step.pdf', 3);
     await zoomTo(page, 400);
     await expect(page.getByTestId('zoom-display')).toHaveText('400%');
@@ -127,13 +154,11 @@ test.describe('H2b canvas covers only the viewport window', () => {
 
     // H2b.1: the page is a stack of canvas strips; the set of strips changes as it scrolls
     const canvasTop = () =>
-      page
-        .locator('[data-testid="page-container"][data-page-index="0"]')
-        .evaluate((el) =>
-          Array.from(el.querySelectorAll('canvas'))
-            .map((c) => (c as HTMLCanvasElement).style.top)
-            .join(',')
-        );
+      page.locator('[data-testid="page-container"][data-page-index="0"]').evaluate((el) =>
+        Array.from(el.querySelectorAll('canvas'))
+          .map((c) => (c as HTMLCanvasElement).style.top)
+          .join(',')
+      );
     const tops = new Set<string>();
     const STEP = 240;
     const STEPS = 24;
@@ -160,21 +185,30 @@ test.describe('H2b canvas covers only the viewport window', () => {
       await frames(page);
       await expectNoWhiteOnScreen(page, `up ${i}`);
       await settled(page);
-      expect((await shot()).equals(down[i] as Buffer), `same picture at step ${i} going down and up`).toBe(true);
+      expect(
+        (await shot()).equals(down[i] as Buffer),
+        `same picture at step ${i} going down and up`
+      ).toBe(true);
     }
 
     // Back to the same place on a new canvas (page 0 leaves the window and comes back):
     // the picture is the same as after the canvas moved step by step
     await scrollTo(page, 8000 + 16 + 2000);
     await settled(page);
-    await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toHaveCount(
+      0
+    );
     await scrollTo(page, STEPS * STEP);
     await settled(page);
     const again = await shot();
-    expect(again.equals(here), 'same picture after moving the canvas and on a new canvas').toBe(true);
+    expect(again.equals(here), 'same picture after moving the canvas and on a new canvas').toBe(
+      true
+    );
 
     const tiles = tileStats(await getMetrics(page));
-    test.info().annotations.push({ type: 'tiles', description: JSON.stringify({ tiles, tops: [...tops] }) });
+    test
+      .info()
+      .annotations.push({ type: 'tiles', description: JSON.stringify({ tiles, tops: [...tops] }) });
     expect(tiles.rendersPerTile).toBeLessThanOrEqual(1.1);
   });
 });

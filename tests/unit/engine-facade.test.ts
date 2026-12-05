@@ -27,9 +27,9 @@ describe('Sub-task 1.1: PDF Engine Facade & Worker Protocol', () => {
   it('throws EncryptedNeedsPasswordError when opening password-protected PDF without password', async () => {
     const raw = createSyntheticPdf({ pageCount: 1, password: 'correct_horse_battery' });
 
-    await expect(
-      PdfDocument.open(raw, { transport: new NodeWorkerTransport() })
-    ).rejects.toThrow(EncryptedNeedsPasswordError);
+    await expect(PdfDocument.open(raw, { transport: new NodeWorkerTransport() })).rejects.toThrow(
+      EncryptedNeedsPasswordError
+    );
   });
 
   it('throws WrongPasswordError when incorrect password is provided', async () => {

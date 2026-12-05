@@ -123,7 +123,12 @@ export class DocumentOpener {
   async submitPassword(password: string): Promise<void> {
     const pending = this.pending;
     const state = this.state;
-    if (!pending || pending.ticket !== this.ticket || state.status !== 'needsPassword' || state.checking) {
+    if (
+      !pending ||
+      pending.ticket !== this.ticket ||
+      state.status !== 'needsPassword' ||
+      state.checking
+    ) {
       return;
     }
     this.setState({ ...state, checking: true });
@@ -163,7 +168,10 @@ export class DocumentOpener {
       this.setState(IDLE);
     } catch (err) {
       if (!isCurrent()) return;
-      if (hasCode(err, 'EncryptedNeedsPassword') || (password !== undefined && hasCode(err, 'WrongPassword'))) {
+      if (
+        hasCode(err, 'EncryptedNeedsPassword') ||
+        (password !== undefined && hasCode(err, 'WrongPassword'))
+      ) {
         this.pending = { ticket, source };
         this.setState({
           status: 'needsPassword',

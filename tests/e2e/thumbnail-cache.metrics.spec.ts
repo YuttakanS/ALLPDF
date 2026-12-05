@@ -9,15 +9,25 @@ import { openViaInput } from '../helpers/tile-checks';
 
 interface DebugWindow {
   __ALLPDF_DEBUG__: {
-    caches: () => { thumbnailCacheBytes: number; thumbnailCount: number; thumbnailMaxBytes: number };
+    caches: () => {
+      thumbnailCacheBytes: number;
+      thumbnailCount: number;
+      thumbnailMaxBytes: number;
+    };
     metrics: () => Promise<{ clientPending: number; requestsByAction: Record<string, number> }>;
   };
 }
 
-test('2,000 pages (A4): scrolling the whole sidebar keeps the thumbnail cache under its ceiling', async ({ page }) => {
+test('2,000 pages (A4): scrolling the whole sidebar keeps the thumbnail cache under its ceiling', async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   await page.goto('/');
-  await openViaInput(page, createSyntheticPdf({ pageCount: 2000, content: true, seed: 7, width: 595, height: 842 }), 'big.pdf');
+  await openViaInput(
+    page,
+    createSyntheticPdf({ pageCount: 2000, content: true, seed: 7, width: 595, height: 842 }),
+    'big.pdf'
+  );
   await expect(page.getByTestId('page-count')).toHaveText('/ 2000', { timeout: 30_000 });
   await expect(page.getByTestId('thumbnail-item').first()).toBeVisible();
 
@@ -28,7 +38,7 @@ test('2,000 pages (A4): scrolling the whole sidebar keeps the thumbnail cache un
     const settle = async () => {
       // Thumbnails are asked for in idle time: wait, then until the worker has answered
       await sleep(150);
-      for (let quiet = 0; quiet < 2; ) {
+      for (let quiet = 0; quiet < 2;) {
         quiet = (await hook.metrics()).clientPending === 0 ? quiet + 1 : 0;
         await sleep(40);
       }
@@ -62,11 +72,16 @@ test('2,000 pages (A4): scrolling the whole sidebar keeps the thumbnail cache un
   expect(result.maxCount).toBeLessThan(result.atEnd);
   expect(result.afterReturn).toBeGreaterThan(result.atEnd);
   // The first thumbnails are drawn again (not blank placeholders)
-  const drawn = await page.getByTestId('thumbnail-item').first().locator('canvas').evaluate((c: HTMLCanvasElement) => {
-    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
-    const first = [d[0], d[1], d[2]].join();
-    for (let i = 0; i < d.length; i += 4) if ([d[i], d[i + 1], d[i + 2]].join() !== first) return true;
-    return false;
-  });
+  const drawn = await page
+    .getByTestId('thumbnail-item')
+    .first()
+    .locator('canvas')
+    .evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      const first = [d[0], d[1], d[2]].join();
+      for (let i = 0; i < d.length; i += 4)
+        if ([d[i], d[i + 1], d[i + 2]].join() !== first) return true;
+      return false;
+    });
   expect(drawn).toBe(true);
 });

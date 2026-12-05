@@ -30,7 +30,11 @@ export async function openViaInput(page: Page, buffer: ArrayBuffer, name: string
  * does. It replaces `page.goto('/?synthetic=N')`, which exists in the dev server only
  * since H5; the file is the one `?synthetic=N` made (same generator, same options).
  */
-export async function openBlankPdf(page: Page, pageCount: number, name = 'synthetic.pdf'): Promise<void> {
+export async function openBlankPdf(
+  page: Page,
+  pageCount: number,
+  name = 'synthetic.pdf'
+): Promise<void> {
   await page.goto('/');
   await openViaInput(page, createSyntheticPdf({ pageCount, width: 612, height: 792 }), name);
 }
@@ -41,7 +45,10 @@ export async function expectSharpAt(page: Page, zoom: number) {
   expect(debug.pages.length).toBeGreaterThan(0);
   for (const p of debug.pages) {
     expect({ pageIndex: p.pageIndex, zoom: p.zoom }).toEqual({ pageIndex: p.pageIndex, zoom });
-    expect({ pageIndex: p.pageIndex, missing: p.missing }).toEqual({ pageIndex: p.pageIndex, missing: [] });
+    expect({ pageIndex: p.pageIndex, missing: p.missing }).toEqual({
+      pageIndex: p.pageIndex,
+      missing: [],
+    });
   }
   const visible = await visiblePageIndices(page);
   expect(visible.length).toBeGreaterThan(0);
@@ -70,7 +77,11 @@ export async function expectRendersOncePerTile(
 ): Promise<Record<string, TileStats>> {
   test.setTimeout(240_000);
   await page.goto('/');
-  await openViaInput(page, createSyntheticPdf({ pageCount, content: true, seed: 7, ...size }), 'h2a.pdf');
+  await openViaInput(
+    page,
+    createSyntheticPdf({ pageCount, content: true, seed: 7, ...size }),
+    'h2a.pdf'
+  );
   await waitForPageDrawn(page, 0, 30_000);
   expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
   const phases: Record<string, TileStats> = {};
@@ -96,7 +107,10 @@ export async function expectRendersOncePerTile(
   phases.zoom = tileStats(await getMetrics(page, true));
   await expectSharpAt(page, 2.5);
 
-  test.info().annotations.push({ type: 'tile-stats', description: JSON.stringify({ pageCount, ...size, ...phases }) });
+  test.info().annotations.push({
+    type: 'tile-stats',
+    description: JSON.stringify({ pageCount, ...size, ...phases }),
+  });
   for (const [phase, stats] of Object.entries(phases)) {
     expect(stats.uniqueTiles, phase).toBeGreaterThan(0);
     expect(stats.rendersPerTile, phase).toBeLessThanOrEqual(1.1);
@@ -111,7 +125,9 @@ export async function capturePageRgba(
   index: number
 ): Promise<{ width: number; height: number; rgba: Uint8Array }> {
   const shot = await page.evaluate((i) => {
-    const pageEl = document.querySelector(`[data-testid="page-container"][data-page-index="${i}"]`) as HTMLElement;
+    const pageEl = document.querySelector(
+      `[data-testid="page-container"][data-page-index="${i}"]`
+    ) as HTMLElement;
     const dpr = window.devicePixelRatio;
     const r = pageEl.getBoundingClientRect();
     const w = Math.round(r.width * dpr);
@@ -126,8 +142,13 @@ export async function capturePageRgba(
     }
     const data = ctx.getImageData(0, 0, w, h).data;
     let bin = '';
-    for (let k = 0; k < data.length; k += 0x8000) bin += String.fromCharCode(...data.subarray(k, k + 0x8000));
+    for (let k = 0; k < data.length; k += 0x8000)
+      bin += String.fromCharCode(...data.subarray(k, k + 0x8000));
     return { width: w, height: h, base64: btoa(bin) };
   }, index);
-  return { width: shot.width, height: shot.height, rgba: new Uint8Array(Buffer.from(shot.base64, 'base64')) };
+  return {
+    width: shot.width,
+    height: shot.height,
+    rgba: new Uint8Array(Buffer.from(shot.base64, 'base64')),
+  };
 }

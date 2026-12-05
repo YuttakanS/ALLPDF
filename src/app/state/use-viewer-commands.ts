@@ -123,13 +123,20 @@ export function createViewerCommands(
           const mb = (bytes: number) => Math.ceil(bytes / (1024 * 1024));
           if (file.size > MAX_FILE_BYTES) {
             store.showToast(
-              t('toast.fileTooLarge', { name: file.name, size: mb(file.size), max: mb(MAX_FILE_BYTES) }),
+              t('toast.fileTooLarge', {
+                name: file.name,
+                size: mb(file.size),
+                max: mb(MAX_FILE_BYTES),
+              }),
               'warning'
             );
             continue;
           }
           if (store.sessionBytes() + file.size > MAX_SESSION_BYTES) {
-            store.showToast(t('toast.totalTooLarge', { name: file.name, max: mb(MAX_SESSION_BYTES) }), 'warning');
+            store.showToast(
+              t('toast.totalTooLarge', { name: file.name, max: mb(MAX_SESSION_BYTES) }),
+              'warning'
+            );
             continue;
           }
           let newDoc: PdfDocument;
@@ -144,7 +151,10 @@ export function createViewerCommands(
             // H4: say which file failed and why; the other files still merge
             if (!live()) return;
             console.error('Failed to open PDF for merge:', err);
-            store.showToast(t('toast.mergeFailed', { name: file.name, reason: errorMessage(err, t) }), 'error');
+            store.showToast(
+              t('toast.mergeFailed', { name: file.name, reason: errorMessage(err, t) }),
+              'error'
+            );
             continue;
           } finally {
             release();
@@ -164,7 +174,10 @@ export function createViewerCommands(
             if (!live()) return;
             console.error('Failed to read page sizes for merge:', err);
             store.unregisterDocument(newDoc);
-            store.showToast(t('toast.mergeFailed', { name: file.name, reason: errorMessage(err, t) }), 'error');
+            store.showToast(
+              t('toast.mergeFailed', { name: file.name, reason: errorMessage(err, t) }),
+              'error'
+            );
             continue;
           }
           // Once registered, the document belongs to the session and closes with it
@@ -193,7 +206,11 @@ export function createViewerCommands(
       const name = primaryName(store, session, t);
       store.setBusy(true, t('progress.loading'));
       try {
-        const output = await deps.runSplit(session.primaryDoc, selectActivePages(store.getState()), groups);
+        const output = await deps.runSplit(
+          session.primaryDoc,
+          selectActivePages(store.getState()),
+          groups
+        );
         // The user opened another file meanwhile: drop the old document's result
         if (!live()) {
           // H4: and say so in the file that is open now
@@ -240,7 +257,10 @@ export function createViewerCommands(
         }
         // The file names are taken now: a document may be closed while the banner shows
         const docMeta = store.getState().docMeta;
-        const warnings = (result.warnings ?? []).map((w) => ({ ...w, name: docMeta[w.docId]?.name ?? null }));
+        const warnings = (result.warnings ?? []).map((w) => ({
+          ...w,
+          name: docMeta[w.docId]?.name ?? null,
+        }));
         store.setExportWarnings(warnings.length > 0 ? warnings : null);
         await deps.saveExport(result.buffer, exportFileName(sourceName, t));
         // H1b.1: the save (e.g. the browser's save dialog) may outlast the session

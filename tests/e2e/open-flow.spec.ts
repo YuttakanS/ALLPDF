@@ -8,11 +8,20 @@ import { createSyntheticPdf } from '../helpers/synthetic-pdf';
  * Runs against the production build; the UI language is Thai by default.
  */
 const PASSWORD = 'รหัส-Open-2026';
-const lockedPdf = () => createSyntheticPdf({ pageCount: 2, content: true, seed: 41, password: PASSWORD });
-const plainPdf = (pageCount: number, seed: number) => createSyntheticPdf({ pageCount, content: true, seed });
+const lockedPdf = () =>
+  createSyntheticPdf({ pageCount: 2, content: true, seed: 41, password: PASSWORD });
+const plainPdf = (pageCount: number, seed: number) =>
+  createSyntheticPdf({ pageCount, content: true, seed });
 
-async function chooseFile(page: Page, name: string, bytes: ArrayBuffer | Uint8Array, mimeType = 'application/pdf') {
-  await page.getByTestId('file-input').setInputFiles({ name, mimeType, buffer: Buffer.from(bytes as ArrayBuffer) });
+async function chooseFile(
+  page: Page,
+  name: string,
+  bytes: ArrayBuffer | Uint8Array,
+  mimeType = 'application/pdf'
+) {
+  await page
+    .getByTestId('file-input')
+    .setInputFiles({ name, mimeType, buffer: Buffer.from(bytes as ArrayBuffer) });
 }
 
 /**
@@ -58,7 +67,13 @@ async function dispatchDrag(
         point = where === 'center' ? { x: innerWidth / 2, y: innerHeight / 2 } : where;
         target = document.elementFromPoint(point.x, point.y)!;
       }
-      const init = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: point.x, clientY: point.y };
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+        clientX: point.x,
+        clientY: point.y,
+      };
       target.dispatchEvent(new DragEvent('dragenter', init));
       const over = new DragEvent('dragover', init);
       target.dispatchEvent(over);
@@ -95,7 +110,9 @@ const pageCount = (page: Page) => page.getByTestId('page-count');
 const dialog = (page: Page) => page.getByRole('dialog', { name: th['password.title'] });
 
 test.describe('H1b: open flow', () => {
-  test('protected file: wrong password -> message and retry, right password -> opens', async ({ page }) => {
+  test('protected file: wrong password -> message and retry, right password -> opens', async ({
+    page,
+  }) => {
     const consoleText: string[] = [];
     page.on('console', (m) => consoleText.push(m.text()));
     const chunkRequests: string[] = [];
@@ -130,7 +147,9 @@ test.describe('H1b: open flow', () => {
 
     // The password is not shown, stored or logged anywhere the page can read
     expect(await page.content()).not.toContain(PASSWORD);
-    const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+    const storage = await page.evaluate(() =>
+      JSON.stringify({ ...localStorage, ...sessionStorage })
+    );
     expect(storage).not.toContain(PASSWORD);
     expect(consoleText.join('\n')).not.toContain(PASSWORD);
   });
@@ -146,7 +165,9 @@ test.describe('H1b: open flow', () => {
     await expect(page.getByTestId('error-toast')).toHaveCount(0);
   });
 
-  test('protected file while a document is open: Cancel keeps the open document', async ({ page }) => {
+  test('protected file while a document is open: Cancel keeps the open document', async ({
+    page,
+  }) => {
     await page.goto('/');
     await chooseFile(page, 'open.pdf', plainPdf(3, 42));
     await expect(pageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
@@ -174,7 +195,9 @@ test.describe('H1b: open flow', () => {
     await expect(dialog(page)).toHaveCount(0);
   });
 
-  test('H1b.1: a file dropped on the dialog backdrop (outside the box) also wins', async ({ page }) => {
+  test('H1b.1: a file dropped on the dialog backdrop (outside the box) also wins', async ({
+    page,
+  }) => {
     await page.goto('/');
     await chooseFile(page, 'open.pdf', plainPdf(3, 50));
     await expect(pageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
@@ -191,7 +214,9 @@ test.describe('H1b: open flow', () => {
     await expect(page.getByTestId('doc-manager')).toContainText('corner.pdf');
   });
 
-  test('H1b.1: focus stays in the password dialog and returns to the control that had it', async ({ page }) => {
+  test('H1b.1: focus stays in the password dialog and returns to the control that had it', async ({
+    page,
+  }) => {
     await page.goto('/');
     // H5: the Open button (the demo button exists in the dev server only)
     const before = page.getByTestId('upload-btn');
@@ -199,13 +224,18 @@ test.describe('H1b: open flow', () => {
     await chooseFile(page, 'locked.pdf', lockedPdf());
     await expect(dialog(page)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('password-input')).toBeFocused();
-    await expect(page.getByTestId('password-input')).toHaveAttribute('autocomplete', 'new-password');
+    await expect(page.getByTestId('password-input')).toHaveAttribute(
+      'autocomplete',
+      'new-password'
+    );
 
     const outside: string[] = [];
     for (const key of [...Array(10).fill('Tab'), ...Array(10).fill('Shift+Tab')] as string[]) {
       await page.keyboard.press(key);
       if (!(await focusInDialog(page))) {
-        outside.push(`${key}: ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`);
+        outside.push(
+          `${key}: ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`
+        );
       }
     }
     expect(outside).toEqual([]);
@@ -257,7 +287,9 @@ test.describe('H1b: open flow', () => {
       await disabled;
       const target = document.activeElement ?? document.body;
       for (const key of ['Delete', 'Backspace']) {
-        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        );
       }
       return field.disabled; // still checking when the keys arrived
     });
@@ -307,10 +339,14 @@ test.describe('H1b: open flow', () => {
     expect(page.url()).toBe(url);
   });
 
-  test('a file dropped outside a drop target is blocked, so the browser does not open it', async ({ page }) => {
+  test('a file dropped outside a drop target is blocked, so the browser does not open it', async ({
+    page,
+  }) => {
     await page.goto('/');
     const url = page.url();
-    const blocked = await dropFiles(page, 'header', [{ name: 'x.pdf', type: 'application/pdf', bytes: plainPdf(1, 44) }]);
+    const blocked = await dropFiles(page, 'header', [
+      { name: 'x.pdf', type: 'application/pdf', bytes: plainPdf(1, 44) },
+    ]);
     expect(blocked).toBe(true);
     await expect(page.getByTestId('drop-zone')).toBeVisible();
     expect(page.url()).toBe(url);
@@ -319,13 +355,17 @@ test.describe('H1b: open flow', () => {
     await chooseFile(page, 'open.pdf', plainPdf(2, 45));
     await expect(pageCount(page)).toHaveText('/ 2', { timeout: 15_000 });
     expect(
-      await dropFiles(page, 'header', [{ name: 'y.pdf', type: 'application/pdf', bytes: plainPdf(1, 46) }])
+      await dropFiles(page, 'header', [
+        { name: 'y.pdf', type: 'application/pdf', bytes: plainPdf(1, 46) },
+      ])
     ).toBe(true);
     await expect(pageCount(page)).toHaveText('/ 2');
     expect(page.url()).toBe(url);
   });
 
-  test('several files dropped: the first PDF opens and the others are named in a notice', async ({ page }) => {
+  test('several files dropped: the first PDF opens and the others are named in a notice', async ({
+    page,
+  }) => {
     await page.goto('/');
     await dropFiles(page, '[data-testid="drop-zone"]', [
       { name: 'readme.txt', type: 'text/plain', bytes: new TextEncoder().encode('x') },
@@ -345,7 +385,9 @@ test.describe('H1b: open flow', () => {
     await expect(pageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
 
     await chooseFile(page, 'broken.pdf', new TextEncoder().encode('this file is not a pdf at all'));
-    await expect(page.getByTestId('error-toast')).toHaveText(th['error.CorruptFile'], { timeout: 15_000 });
+    await expect(page.getByTestId('error-toast')).toHaveText(th['error.CorruptFile'], {
+      timeout: 15_000,
+    });
     await expect(pageCount(page)).toHaveText('/ 3');
   });
 });

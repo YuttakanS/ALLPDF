@@ -29,7 +29,6 @@ import { expectRendersOncePerTile, expectSharpAt, openViaInput } from '../helper
 
 const toolbarPageCount = (page: Page) => page.getByTestId('page-count');
 
-
 const docA = () => createSyntheticPdf({ pageCount: 3, content: true, label: 'DOC-A', seed: 1 });
 const docB = () => createSyntheticPdf({ pageCount: 5, content: true, label: 'DOC-B', seed: 2 });
 
@@ -44,7 +43,9 @@ test.describe('H0 bug confirmation (expected failures)', () => {
     await expect(toolbarPageCount(page)).toHaveText('/ 5', { timeout: 5_000 });
   });
 
-  test('b-control) the synthetic drop event works where a drop handler exists (merge)', async ({ page }) => {
+  test('b-control) the synthetic drop event works where a drop handler exists (merge)', async ({
+    page,
+  }) => {
     // Control for b): must pass, proves dispatching a file drop reaches React handlers
     await page.goto('/');
     await openViaInput(page, docA(), 'b0.pdf');
@@ -113,17 +114,18 @@ test.describe('H0 bug confirmation (expected failures)', () => {
     expect(s.white).toBe(0);
   });
 
-  test('d) page rotated 180 degrees, zoom 400%: visible part fully drawn [H2]', async ({ page }) => {
+  test('d) page rotated 180 degrees, zoom 400%: visible part fully drawn [H2]', async ({
+    page,
+  }) => {
     // H2b: fixed: the worker renders turned tiles and culling uses displayed coordinates (ADR-002 part 2)
     await page.goto('/');
     await openViaInput(page, docA(), 'd180.pdf');
     await expect(toolbarPageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
     // No selection: rotate acts on the current page (page 1)
     await page.getByTestId('rotate-180-btn').click();
-    await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toHaveAttribute(
-      'data-rotation',
-      '180'
-    );
+    await expect(
+      page.locator('[data-testid="page-container"][data-page-index="0"]')
+    ).toHaveAttribute('data-rotation', '180');
     await zoomTo(page, 400);
     await expect(page.getByTestId('zoom-display')).toHaveText('400%');
     await page.getByTestId('viewer-container').evaluate((el) => (el.scrollTop = 0));
@@ -151,16 +153,22 @@ test.describe('H0 bug confirmation (expected failures)', () => {
       mimeType: 'application/pdf',
       buffer: Buffer.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
     });
-    await expect.poll(() => consoleErrors.join('\n'), { timeout: 5_000 }).toContain('Failed to open PDF for merge');
+    await expect
+      .poll(() => consoleErrors.join('\n'), { timeout: 5_000 })
+      .toContain('Failed to open PDF for merge');
     test.info().annotations.push({ type: 'console-error', description: consoleErrors.join(' | ') });
     await expect(toolbarPageCount(page)).toHaveText('/ 3');
     // The user must see a message (toast or error banner)
-    await expect(page.getByTestId('toast-message').or(page.getByTestId('error-toast')).first()).toBeVisible({
+    await expect(
+      page.getByTestId('toast-message').or(page.getByTestId('error-toast')).first()
+    ).toBeVisible({
       timeout: 3_000,
     });
   });
 
-  test('f) opening a new file closes the previous document in the worker [H1/H3]', async ({ page }) => {
+  test('f) opening a new file closes the previous document in the worker [H1/H3]', async ({
+    page,
+  }) => {
     await page.goto('/');
     await openViaInput(page, docA(), 'f1.pdf');
     await expect(toolbarPageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
@@ -174,7 +182,9 @@ test.describe('H0 bug confirmation (expected failures)', () => {
     await expect.poll(async () => (await getMetrics(page)).docOpens, { timeout: 10_000 }).toBe(2);
     await waitForWorkerIdle(page, 30_000);
     const after = await getMetrics(page);
-    test.info().annotations.push({ type: 'activeDocCount', description: String(after.activeDocCount) });
+    test
+      .info()
+      .annotations.push({ type: 'activeDocCount', description: String(after.activeDocCount) });
     expect(after.activeDocCount).toBe(1);
   });
 });
@@ -199,7 +209,9 @@ test.describe('H2a render pipeline', () => {
     await expectRendersOncePerTile(page, 500);
   });
 
-  test('a tile whose render fails once is drawn without scrolling or zooming [H2a.1]', async ({ page }) => {
+  test('a tile whose render fails once is drawn without scrolling or zooming [H2a.1]', async ({
+    page,
+  }) => {
     await page.goto('/');
     await openViaInput(page, docA(), 'retry.pdf');
     await expect(toolbarPageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
@@ -210,10 +222,13 @@ test.describe('H2a render pipeline', () => {
     await failNextTiles(page, 2);
     await page.getByTestId('zoom-in-btn').click();
     await expect(page.getByTestId('zoom-display')).not.toHaveText('100%');
-    const zoom = Number((await page.getByTestId('zoom-display').textContent())?.replace('%', '')) / 100;
+    const zoom =
+      Number((await page.getByTestId('zoom-display').textContent())?.replace('%', '')) / 100;
     expect((await waitForWorkerIdle(page, 30_000)).idle).toBe(true);
     await expect
-      .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), { timeout: 10_000 })
+      .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), {
+        timeout: 10_000,
+      })
       .toEqual([]);
     await expectSharpAt(page, zoom);
     const scheduler = (await getTileDebug(page)).scheduler;
@@ -228,7 +243,11 @@ test.describe('H2a render pipeline', () => {
     await installLongTaskObserver(page);
     await page.goto('/');
     await expect(page.getByTestId('file-input')).toBeAttached();
-    await chooseFileLikeBrowser(page, createSyntheticPdf({ pageCount: 500, content: true, label: 'G500' }), 'g500.pdf');
+    await chooseFileLikeBrowser(
+      page,
+      createSyntheticPdf({ pageCount: 500, content: true, label: 'G500' }),
+      'g500.pdf'
+    );
     await expect(toolbarPageCount(page)).toHaveText('/ 500', { timeout: 60_000 });
     await waitForPageDrawn(page, 0, 60_000);
     expect((await waitForWorkerIdle(page, 120_000)).idle).toBe(true);
@@ -242,14 +261,18 @@ test.describe('H2a render pipeline', () => {
 });
 
 test.describe('H2b worker pipeline', () => {
-  test('opening a 500-page file sends one page-size request; merging a file sends one more', async ({ page }) => {
+  test('opening a 500-page file sends one page-size request; merging a file sends one more', async ({
+    page,
+  }) => {
     test.setTimeout(120_000);
     await page.goto('/');
     await openViaInput(page, createSyntheticPdf({ pageCount: 500, label: 'SIZES' }), 'sizes.pdf');
     await expect(toolbarPageCount(page)).toHaveText('/ 500', { timeout: 30_000 });
     expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
     const opened = await getMetrics(page);
-    test.info().annotations.push({ type: 'requests', description: JSON.stringify(opened.requestsByAction) });
+    test
+      .info()
+      .annotations.push({ type: 'requests', description: JSON.stringify(opened.requestsByAction) });
     expect(opened.requestsByAction.DOC_PAGE_SIZES).toBe(1);
 
     await page.getByTestId('file-merge-input').setInputFiles({

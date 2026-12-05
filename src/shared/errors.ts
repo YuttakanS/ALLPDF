@@ -64,7 +64,9 @@ export class UnsupportedError extends PdfEngineError {
 export class StaleRequestError extends PdfEngineError {
   readonly stale = true;
 
-  constructor(message = 'Request dropped: a newer render generation or a document close made it stale.') {
+  constructor(
+    message = 'Request dropped: a newer render generation or a document close made it stale.'
+  ) {
     super('InternalError', message);
   }
 }
@@ -97,7 +99,12 @@ export function serializeError(err: unknown): SerializedPdfError {
 
   const msg = err instanceof Error ? err.message : String(err);
   // Auto-detect known MuPDF error messages if not already wrapped
-  if (msg.includes('cannot find version marker') || msg.includes('no objects found') || msg.includes('corrupted') || msg.includes('cannot open document')) {
+  if (
+    msg.includes('cannot find version marker') ||
+    msg.includes('no objects found') ||
+    msg.includes('corrupted') ||
+    msg.includes('cannot open document')
+  ) {
     return { code: 'CorruptFile', message: msg };
   }
 

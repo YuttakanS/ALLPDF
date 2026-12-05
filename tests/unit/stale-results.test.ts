@@ -30,8 +30,10 @@ function deferred<T = void>(): Deferred<T> {
   return { promise, resolve };
 }
 
-const pdfBytes = (pageCount: number, seed: number) => createSyntheticPdf({ pageCount, content: true, seed });
-const openDoc = (pageCount: number, seed: number) => PdfDocument.open(pdfBytes(pageCount, seed), { client });
+const pdfBytes = (pageCount: number, seed: number) =>
+  createSyntheticPdf({ pageCount, content: true, seed });
+const openDoc = (pageCount: number, seed: number) =>
+  PdfDocument.open(pdfBytes(pageCount, seed), { client });
 const t = (key: string) => key;
 
 const stores: SessionStore[] = [];
@@ -82,7 +84,9 @@ describe('H1a.1: async commands of an old session', () => {
       },
     };
     const commands = createViewerCommands(store, t, deps);
-    const merging = commands.addFiles([new File([pdfBytes(2, 23)], 'm.pdf', { type: 'application/pdf' })]);
+    const merging = commands.addFiles([
+      new File([pdfBytes(2, 23)], 'm.pdf', { type: 'application/pdf' }),
+    ]);
     await opened.promise;
 
     const docB = await switchToSessionB(store);
@@ -108,9 +112,14 @@ describe('H1a.1: async commands of an old session', () => {
       await gate.promise;
       return realPageSizes();
     };
-    const deps: ViewerCommandDeps = { ...defaultViewerCommandDeps, openMergeDocument: async () => real };
+    const deps: ViewerCommandDeps = {
+      ...defaultViewerCommandDeps,
+      openMergeDocument: async () => real,
+    };
     const commands = createViewerCommands(store, t, deps);
-    const merging = commands.addFiles([new File([new Uint8Array(8)], 'm.pdf', { type: 'application/pdf' })]);
+    const merging = commands.addFiles([
+      new File([new Uint8Array(8)], 'm.pdf', { type: 'application/pdf' }),
+    ]);
     await sizesRequested.promise;
 
     const docB = await switchToSessionB(store);

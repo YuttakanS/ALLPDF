@@ -24,21 +24,35 @@ const THAI = /[฀-๿]/;
 
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? tsxFiles(join(dir, e.name)) : e.name.endsWith('.tsx') ? [join(dir, e.name)] : []
+    e.isDirectory()
+      ? tsxFiles(join(dir, e.name))
+      : e.name.endsWith('.tsx')
+        ? [join(dir, e.name)]
+        : []
   );
 }
 
-const isStringNode = (n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression =>
+const isStringNode = (
+  n: ts.Node
+): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression =>
   ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n);
 
 /** Literal text of a string node (for a template: its fixed parts) */
-function textOf(n: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression): string {
+function textOf(
+  n: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression
+): string {
   if (!ts.isTemplateExpression(n)) return n.text;
   return [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].join(' ');
 }
 
 export function findHardcodedText(source: string, fileName = 'x.tsx'): string[] {
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const file = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX
+  );
   const found: string[] = [];
   const report = (node: ts.Node, text: string) => {
     const clean = text.replace(/\s+/g, ' ').trim();
@@ -50,7 +64,13 @@ export function findHardcodedText(source: string, fileName = 'x.tsx'): string[] 
   /** Strings shown as they are: not call arguments, not compared, not object keys */
   const shownStrings = (node: ts.Node) => {
     const visit = (n: ts.Node) => {
-      if (ts.isCallExpression(n) || ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n)) return;
+      if (
+        ts.isCallExpression(n) ||
+        ts.isJsxElement(n) ||
+        ts.isJsxSelfClosingElement(n) ||
+        ts.isJsxFragment(n)
+      )
+        return;
       if (ts.isBinaryExpression(n)) {
         const op = n.operatorToken.kind;
         if (
@@ -72,7 +92,11 @@ export function findHardcodedText(source: string, fileName = 'x.tsx'): string[] 
     if (ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === 'style') return;
     if (ts.isJsxText(node) && LETTER.test(node.text)) report(node, node.text);
     else if (isStringNode(node) && THAI.test(textOf(node))) report(node, textOf(node));
-    else if (ts.isJsxAttribute(node) && TEXT_ATTRIBUTES.has(node.name.getText(file)) && node.initializer) {
+    else if (
+      ts.isJsxAttribute(node) &&
+      TEXT_ATTRIBUTES.has(node.name.getText(file)) &&
+      node.initializer
+    ) {
       shownStrings(node.initializer);
     } else if (ts.isJsxExpression(node) && node.expression && !ts.isJsxAttribute(node.parent)) {
       shownStrings(node.expression);
@@ -119,7 +143,9 @@ describe('H4: no hard-coded user-facing text in src/app/**/*.tsx', () => {
     const files = tsxFiles(ROOT);
     expect(files.length).toBeGreaterThan(8);
     const report = files.flatMap((f) =>
-      findHardcodedText(readFileSync(f, 'utf8'), f).map((x) => `${relative(ROOT, f).split(sep).join('/')}:${x}`)
+      findHardcodedText(readFileSync(f, 'utf8'), f).map(
+        (x) => `${relative(ROOT, f).split(sep).join('/')}:${x}`
+      )
     );
     expect(report).toEqual([]);
   });

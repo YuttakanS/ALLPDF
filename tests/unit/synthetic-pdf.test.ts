@@ -32,7 +32,9 @@ describe('H0: synthetic content PDF generator', () => {
   it('renders with no pure white pixel and many colours', () => {
     const buf = createSyntheticPdf({ pageCount: 1, content: true });
     const doc = new mupdf.PDFDocument(buf);
-    const pix = doc.loadPage(0).toPixmap(mupdf.Matrix.scale(0.5, 0.5), mupdf.ColorSpace.DeviceRGB, false);
+    const pix = doc
+      .loadPage(0)
+      .toPixmap(mupdf.Matrix.scale(0.5, 0.5), mupdf.ColorSpace.DeviceRGB, false);
     const px = pix.getPixels();
     const n = pix.getNumberOfComponents();
     let white = 0;

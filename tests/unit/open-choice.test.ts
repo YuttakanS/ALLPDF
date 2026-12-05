@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PdfDocument, WorkerClient } from '../../src/engine';
 import { choosePdfToOpen, isPdfFile, looksLikePdf } from '../../src/app/state/document-opener';
 import { SessionStore } from '../../src/app/state/session-store';
-import { createViewerCommands, defaultViewerCommandDeps } from '../../src/app/state/use-viewer-commands';
+import {
+  createViewerCommands,
+  defaultViewerCommandDeps,
+} from '../../src/app/state/use-viewer-commands';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 import { NodeWorkerTransport } from '../helpers/test-transport';
 
@@ -20,7 +23,12 @@ describe('H1b: choosing the dropped file to open', () => {
   });
 
   it('opens the first PDF in drop order and reports the rest as ignored', async () => {
-    const files = [f('note.txt', 'text/plain'), f('one.pdf'), f('two.pdf'), f('img.png', 'image/png')];
+    const files = [
+      f('note.txt', 'text/plain'),
+      f('one.pdf'),
+      f('two.pdf'),
+      f('img.png', 'image/png'),
+    ];
     const { pdf, ignored } = await choosePdfToOpen(files);
     expect(pdf).toBe(files[1]);
     expect(ignored).toEqual([files[0], files[2], files[3]]);
@@ -76,7 +84,10 @@ describe('H1b.1: PDFs without a .pdf name or MIME type', () => {
     it('merges a dropped "report" with an empty MIME type and skips a non-PDF', async () => {
       const store = new SessionStore();
       stores.push(store);
-      await store.openSession(await PdfDocument.open(createSyntheticPdf({ pageCount: 2 }), { client }), 'a.pdf');
+      await store.openSession(
+        await PdfDocument.open(createSyntheticPdf({ pageCount: 2 }), { client }),
+        'a.pdf'
+      );
       const opened: number[] = [];
       const commands = createViewerCommands(store, (k) => k, {
         ...defaultViewerCommandDeps,

@@ -44,7 +44,10 @@ test('production bundle contains no metrics instrumentation', async ({ request }
  * only. Until H5 the production build shipped the generator (92 kB, imported from
  * `tests/`) and opened a generated file for `?synthetic=N`.
  */
-test('production build has no demo button, no test PDF generator and ignores ?synthetic', async ({ page, request }) => {
+test('production build has no demo button, no test PDF generator and ignores ?synthetic', async ({
+  page,
+  request,
+}) => {
   const html = await (await request.get('/')).text();
   const entryPaths = [...html.matchAll(/src="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1] as string);
   const checked = new Set<string>();
@@ -54,7 +57,12 @@ test('production build has no demo button, no test PDF generator and ignores ?sy
     if (checked.has(path)) continue;
     checked.add(path);
     const body = await (await request.get(path)).text();
-    for (const marker of ['load-synthetic-100-btn', 'synthetic.worker', 'synthetic-pdf', 'PDFObject.Null']) {
+    for (const marker of [
+      'load-synthetic-100-btn',
+      'synthetic.worker',
+      'synthetic-pdf',
+      'PDFObject.Null',
+    ]) {
       expect(body.includes(marker), `${path} contains ${marker}`).toBe(false);
     }
     for (const m of body.matchAll(/(?:\/|\.\/|")(?:assets\/)?([\w.-]+-[\w-]{8}\.js)/g)) {

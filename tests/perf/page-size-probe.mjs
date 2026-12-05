@@ -53,16 +53,23 @@ async function waitIdle(page, timeoutMs = 120_000, quietMs = 600) {
 const browser = await chromium.launch();
 for (const sizeName of sizes) {
   for (const pages of pageCounts) {
-    const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, seed: 7, ...SIZES[sizeName] }));
+    const pdf = Buffer.from(
+      createSyntheticPdf({ pageCount: pages, content: true, seed: 7, ...SIZES[sizeName] })
+    );
     for (const dpr of dprs) {
       const results = [];
       for (let run = 0; run < runs; run++) {
-        const context = await browser.newContext({ ...devices['Desktop Chrome'], deviceScaleFactor: dpr });
+        const context = await browser.newContext({
+          ...devices['Desktop Chrome'],
+          deviceScaleFactor: dpr,
+        });
         const page = await context.newPage();
         await page.goto(url);
         await page.getByTestId('file-input').waitFor({ state: 'attached' });
         const t0 = await page.evaluate(() => performance.now());
-        await page.getByTestId('file-input').setInputFiles({ name: 'p.pdf', mimeType: 'application/pdf', buffer: pdf });
+        await page
+          .getByTestId('file-input')
+          .setInputFiles({ name: 'p.pdf', mimeType: 'application/pdf', buffer: pdf });
         // First page complete: page 0 mounted with every wanted tile drawn
         let firstPageMs = null;
         const deadline = Date.now() + 60_000;

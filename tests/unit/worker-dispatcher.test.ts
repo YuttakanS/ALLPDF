@@ -32,8 +32,24 @@ function harness() {
   return { replies, send, dispatcher };
 }
 
-function tile(docId: string, generation: number, priority: TilePriority, row = 0): PageRenderTilePayload {
-  return { docId, pageIndex: 0, rotation: 0, tileX: 0, tileY: row * 64, tileW: 64, tileH: 64, scale: 1, generation, priority };
+function tile(
+  docId: string,
+  generation: number,
+  priority: TilePriority,
+  row = 0
+): PageRenderTilePayload {
+  return {
+    docId,
+    pageIndex: 0,
+    rotation: 0,
+    tileX: 0,
+    tileY: row * 64,
+    tileW: 64,
+    tileH: 64,
+    scale: 1,
+    generation,
+    priority,
+  };
 }
 
 async function openDoc(h: ReturnType<typeof harness>, docId: string) {
@@ -55,7 +71,9 @@ describe('H2b: worker request queue', () => {
     const edge = h.send('PAGE_RENDER_TILE', tile('d1', 1, 'edge', 1));
     const visible = h.send('PAGE_RENDER_TILE', tile('d1', 1, 'visible', 2));
     await Promise.all([busy.done, thumb.done, edge.done, visible.done]);
-    const order = h.replies.map((r) => r.id).filter((id) => [busy.id, thumb.id, edge.id, visible.id].includes(id));
+    const order = h.replies
+      .map((r) => r.id)
+      .filter((id) => [busy.id, thumb.id, edge.id, visible.id].includes(id));
     expect(order).toEqual([busy.id, visible.id, edge.id, thumb.id]);
     expect(h.replies.every((r) => r.success)).toBe(true);
     await h.send('DOC_CLOSE', { docId: 'd1' }).done;
@@ -64,7 +82,8 @@ describe('H2b: worker request queue', () => {
   it('a newer generation drops older queued tiles before they are rendered; each gets one answer', async () => {
     const h = harness();
     await openDoc(h, 'd2');
-    const before = (await h.send('DEBUG_METRICS', { reset: true }).done).result as WorkerMetricsSnapshot;
+    const before = (await h.send('DEBUG_METRICS', { reset: true }).done)
+      .result as WorkerMetricsSnapshot;
     expect(before.workerInFlight).toBe(0);
     await new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -74,7 +93,9 @@ describe('H2b: worker request queue', () => {
     const otherDoc = h.send('PAGE_RENDER_THUMBNAIL', { docId: 'd2', pageIndex: 0, maxDim: 40 });
     const newer = h.send('PAGE_RENDER_TILE', tile('d2', 2, 'visible', 1));
     const late = h.send('PAGE_RENDER_TILE', tile('d2', 1, 'visible', 3));
-    const all = await Promise.all([running, queuedOld, queuedOld2, otherDoc, newer, late].map((r) => r.done));
+    const all = await Promise.all(
+      [running, queuedOld, queuedOld2, otherDoc, newer, late].map((r) => r.done)
+    );
 
     const byId = new Map(all.map((r) => [r.id, r]));
     expect(byId.get(running.id)?.success).toBe(true); // already being rendered

@@ -23,7 +23,9 @@ function interfacesOf(path: string): Map<string, string[]> {
     if (!ts.isInterfaceDeclaration(node)) return;
     out.set(
       node.name.text,
-      node.members.filter(ts.isPropertySignature).map((m) => `${m.name.getText(file)}${m.questionToken ? '?' : ''}`)
+      node.members
+        .filter(ts.isPropertySignature)
+        .map((m) => `${m.name.getText(file)}${m.questionToken ? '?' : ''}`)
     );
   });
   return out;
@@ -34,7 +36,11 @@ function unionOf(path: string, name: string): string[] {
   const file = parse(path);
   let out: string[] = [];
   file.forEachChild((node) => {
-    if (ts.isTypeAliasDeclaration(node) && node.name.text === name && ts.isUnionTypeNode(node.type)) {
+    if (
+      ts.isTypeAliasDeclaration(node) &&
+      node.name.text === name &&
+      ts.isUnionTypeNode(node.type)
+    ) {
       out = node.type.types.map((t) => t.getText(file).replace(/['"]/g, ''));
     }
   });
@@ -48,7 +54,9 @@ function publicMembersOf(path: string, className: string): string[] {
   file.forEachChild((node) => {
     if (!ts.isClassDeclaration(node) || node.name?.text !== className) return;
     for (const m of node.members) {
-      const isPrivate = ts.canHaveModifiers(m) && ts.getModifiers(m)?.some((x) => x.kind === ts.SyntaxKind.PrivateKeyword);
+      const isPrivate =
+        ts.canHaveModifiers(m) &&
+        ts.getModifiers(m)?.some((x) => x.kind === ts.SyntaxKind.PrivateKeyword);
       if (isPrivate || !m.name) continue;
       if (ts.isMethodDeclaration(m)) out.push(`${m.name.getText(file)}()`);
       else if (ts.isGetAccessor(m)) out.push(m.name.getText(file));
@@ -61,7 +69,10 @@ function publicMembersOf(path: string, className: string): string[] {
 function listedTypes(markdown: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const m of markdown.matchAll(/^\s*- `(\w+)` \{ (.*) \}\s*$/gm)) {
-    out.set(m[1]!, [...m[2]!.matchAll(/`([^`]+)`/g)].map((x) => x[1]!));
+    out.set(
+      m[1]!,
+      [...m[2]!.matchAll(/`([^`]+)`/g)].map((x) => x[1]!)
+    );
   }
   return out;
 }
@@ -110,7 +121,11 @@ describe('H6: docs/CONTRACTS match the code', () => {
       expect(listed.has(a.payload), `${a.action}: ${a.payload} is not listed`).toBe(true);
       expect(listed.has(a.result), `${a.action}: ${a.result} is not listed`).toBe(true);
     }
-    for (const envelope of ['WorkerRequestEnvelope', 'WorkerResponseEnvelope', 'SerializedPdfError']) {
+    for (const envelope of [
+      'WorkerRequestEnvelope',
+      'WorkerResponseEnvelope',
+      'SerializedPdfError',
+    ]) {
       expect(listed.has(envelope), envelope).toBe(true);
     }
   });
@@ -123,7 +138,9 @@ describe('H6: docs/CONTRACTS match the code', () => {
   });
 
   it('the engine contract lists the public members of PdfDocument and its option fields', () => {
-    expect(listedAfter(engineDoc, 'Members:')).toEqual(publicMembersOf('src/engine/PdfDocument.ts', 'PdfDocument'));
+    expect(listedAfter(engineDoc, 'Members:')).toEqual(
+      publicMembersOf('src/engine/PdfDocument.ts', 'PdfDocument')
+    );
     const listed = listedTypes(engineDoc);
     const engine = interfacesOf('src/engine/PdfDocument.ts');
     expect(listed.get('OpenPdfOptions')).toEqual(engine.get('OpenPdfOptions'));

@@ -3,7 +3,9 @@ import { useEffect, useRef, type RefObject } from 'react';
 /** Controls that can take focus inside `root`, in tab order */
 export function focusableIn(root: HTMLElement): HTMLElement[] {
   return Array.from(
-    root.querySelectorAll<HTMLElement>('input, button, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')
+    root.querySelectorAll<HTMLElement>(
+      'input, button, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
+    )
   ).filter((el) => !(el as HTMLInputElement).disabled && el.getClientRects().length > 0);
 }
 
@@ -22,7 +24,11 @@ const openDialogs: object[] = [];
  * The dialog element needs `tabIndex={-1}` so it can hold the focus when none of its
  * controls can.
  */
-export function useModalDialog(dialogRef: RefObject<HTMLElement | null>, open: boolean, onClose: () => void): void {
+export function useModalDialog(
+  dialogRef: RefObject<HTMLElement | null>,
+  open: boolean,
+  onClose: () => void
+): void {
   // The focused control before the dialog opened. Read while rendering: a control
   // with autoFocus takes the focus before any effect runs.
   const returnTo = useRef<HTMLElement | null>(null);

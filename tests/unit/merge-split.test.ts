@@ -13,7 +13,11 @@ import {
 } from '../../src/engine';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 import { processWorkerRequest } from '../../src/workers/pdf.worker';
-import type { IWorkerTransport, WorkerRequestEnvelope, WorkerResponseEnvelope } from '../../src/engine';
+import type {
+  IWorkerTransport,
+  WorkerRequestEnvelope,
+  WorkerResponseEnvelope,
+} from '../../src/engine';
 
 class NodeWorkerTransport implements IWorkerTransport {
   onmessage: ((event: MessageEvent<WorkerResponseEnvelope>) => void) | null = null;

@@ -24,8 +24,17 @@ const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
 
 const DOCS = {
   portrait: () => createSyntheticPdf({ pageCount: 100, content: true, label: 'PIX', seed: 3 }),
-  landscape: () => createSyntheticPdf({ pageCount: 6, content: true, label: 'LAND', seed: 4, width: 842, height: 595 }),
-  rotate90: () => createSyntheticPdf({ pageCount: 6, content: true, label: 'ROT90', seed: 5, rotate: 90 }),
+  landscape: () =>
+    createSyntheticPdf({
+      pageCount: 6,
+      content: true,
+      label: 'LAND',
+      seed: 4,
+      width: 842,
+      height: 595,
+    }),
+  rotate90: () =>
+    createSyntheticPdf({ pageCount: 6, content: true, label: 'ROT90', seed: 5, rotate: 90 }),
 };
 
 const SCENARIOS = [];
@@ -45,7 +54,16 @@ SCENARIOS.push(
   { name: 'rotate90-z400-border-dpr1', doc: 'rotate90', dpr: 1, zoom: 400, at: 'border' }
 );
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
 async function serve(dir) {
   const server = createServer(async (req, res) => {
     try {
@@ -53,7 +71,10 @@ async function serve(dir) {
       let file = normalize(join(dir, path === '/' ? 'index.html' : path));
       if (!file.startsWith(normalize(dir))) throw new Error('outside');
       if (!(await stat(file).catch(() => null))?.isFile()) file = join(dir, 'index.html');
-      res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+      res.writeHead(200, {
+        'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+        'cache-control': 'no-store',
+      });
       res.end(await readFile(file));
     } catch {
       res.writeHead(404).end();
@@ -68,14 +89,18 @@ async function idle(page) {
   const start = Date.now();
   let quiet = null;
   while (Date.now() - start < 120_000) {
-    const pending = await page.evaluate(async () => (await window.__ALLPDF_DEBUG__.metrics()).clientPending);
+    const pending = await page.evaluate(
+      async () => (await window.__ALLPDF_DEBUG__.metrics()).clientPending
+    );
     if (pending <= 1) {
       quiet ??= Date.now();
       if (Date.now() - quiet >= 600) break;
     } else quiet = null;
     await page.waitForTimeout(100);
   }
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  );
 }
 
 async function capture() {
@@ -86,10 +111,17 @@ async function capture() {
   const browser = await chromium.launch();
   try {
     for (const sc of SCENARIOS) {
-      const context = await browser.newContext({ deviceScaleFactor: sc.dpr, viewport: { width: 1280, height: 720 } });
+      const context = await browser.newContext({
+        deviceScaleFactor: sc.dpr,
+        viewport: { width: 1280, height: 720 },
+      });
       const page = await context.newPage();
       await page.goto(url);
-      await page.getByTestId('file-input').setInputFiles({ name: `${sc.doc}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(DOCS[sc.doc]()) });
+      await page.getByTestId('file-input').setInputFiles({
+        name: `${sc.doc}.pdf`,
+        mimeType: 'application/pdf',
+        buffer: Buffer.from(DOCS[sc.doc]()),
+      });
       await page.locator('[data-testid="page-container"][data-page-index="0"]').waitFor();
       await idle(page);
       const display = page.getByTestId('zoom-display');
@@ -102,14 +134,22 @@ async function capture() {
         const el = document.querySelector('[data-testid="viewer-container"]');
         if (at === 'top') el.scrollTop = 0;
         else if (at === 'border') {
-          const first = document.querySelector('[data-testid="page-container"][data-page-index="0"]');
-          el.scrollTop = first.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop - el.clientHeight / 2;
+          const first = document.querySelector(
+            '[data-testid="page-container"][data-page-index="0"]'
+          );
+          el.scrollTop =
+            first.getBoundingClientRect().bottom -
+            el.getBoundingClientRect().top +
+            el.scrollTop -
+            el.clientHeight / 2;
         } else el.scrollTop = (el.scrollHeight - el.clientHeight) * at;
       }, sc.at);
       await idle(page);
       const png = await page.getByTestId('viewer-container').screenshot({ animations: 'disabled' });
       await writeFile(join(out, `${sc.name}.png`), png);
-      console.log(`[H2B-PIXELS] ${JSON.stringify({ captured: sc.name, zoom: await display.innerText(), bytes: png.length })}`);
+      console.log(
+        `[H2B-PIXELS] ${JSON.stringify({ captured: sc.name, zoom: await display.innerText(), bytes: png.length })}`
+      );
       await context.close();
     }
   } finally {
@@ -127,7 +167,9 @@ async function compare() {
   try {
     for (const file of (await readdir(a)).filter((f) => f.endsWith('.png'))) {
       const pa = (await readFile(join(a, file))).toString('base64');
-      const pb = await readFile(join(b, file)).then((x) => x.toString('base64')).catch(() => null);
+      const pb = await readFile(join(b, file))
+        .then((x) => x.toString('base64'))
+        .catch(() => null);
       if (!pb) {
         console.log(`[H2B-PIXELS] ${JSON.stringify({ file, missingIn: b })}`);
         continue;
@@ -142,7 +184,8 @@ async function compare() {
               img.src = `data:image/png;base64,${s}`;
             });
           const [ia, ib] = await Promise.all([load(x), load(y)]);
-          if (ia.width !== ib.width || ia.height !== ib.height) return { sizeA: [ia.width, ia.height], sizeB: [ib.width, ib.height] };
+          if (ia.width !== ib.width || ia.height !== ib.height)
+            return { sizeA: [ia.width, ia.height], sizeB: [ib.width, ib.height] };
           const data = (img) => {
             const c = document.createElement('canvas');
             c.width = img.width;
@@ -156,7 +199,11 @@ async function compare() {
           let differing = 0;
           let maxDiff = 0;
           for (let i = 0; i < da.length; i += 4) {
-            const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
+            const d = Math.max(
+              Math.abs(da[i] - db[i]),
+              Math.abs(da[i + 1] - db[i + 1]),
+              Math.abs(da[i + 2] - db[i + 2])
+            );
             if (d > 0) differing++;
             if (d > maxDiff) maxDiff = d;
           }

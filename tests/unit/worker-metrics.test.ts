@@ -23,7 +23,16 @@ describe('H0: worker metrics', () => {
     const docId = 'metrics_doc';
     await call('DOC_OPEN', { docId, buffer: createSyntheticPdf({ pageCount: 2, content: true }) });
 
-    const tile = { docId, pageIndex: 0, tileX: 0, tileY: 0, tileW: 64, tileH: 64, scale: 1, generation: 1 };
+    const tile = {
+      docId,
+      pageIndex: 0,
+      tileX: 0,
+      tileY: 0,
+      tileW: 64,
+      tileH: 64,
+      scale: 1,
+      generation: 1,
+    };
     await call('PAGE_RENDER_TILE', tile);
     await call('PAGE_RENDER_TILE', tile);
     await call('PAGE_RENDER_TILE', { ...tile, pageIndex: 1 });

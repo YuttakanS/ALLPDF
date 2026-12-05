@@ -37,7 +37,8 @@ export const th = {
   'split.tabEveryN': 'ทุกๆ N หน้า (Every N)',
   'split.tabSelected': 'หน้าที่เลือก ({count})',
   'split.rangeLabel': 'ระบุช่วงหน้า (เช่น 1-3, 5, 8-):',
-  'split.rangeHelp': 'รองรับ: รายหน้า (5), ช่วงหน้า (1-3), ตั้งแต่หน้าถึงจบ (8-), ตั้งแต่หน้า 1 (-4)',
+  'split.rangeHelp':
+    'รองรับ: รายหน้า (5), ช่วงหน้า (1-3), ตั้งแต่หน้าถึงจบ (8-), ตั้งแต่หน้า 1 (-4)',
   'split.intervalLabel': 'แบ่งไฟล์ทุกๆ กี่หน้า:',
   'split.selectedSummary': 'เลือกไว้ทั้งหมด {count} หน้า จากทั้งหมด {total} หน้า',
   'split.selectedIndividual': 'แยก 1 ไฟล์ต่อ 1 หน้า',
@@ -82,7 +83,8 @@ export const th = {
   'toast.exportCancelled': 'ยกเลิกการส่งออกของ «{name}» เพราะคุณเปิดไฟล์อื่น',
   'toast.splitCancelled': 'ยกเลิกการแบ่งไฟล์ของ «{name}» เพราะคุณเปิดไฟล์อื่น',
   'warning.OUTLINES_DROPPED': 'ไฟล์ที่ส่งออกไม่มีสารบัญ (บุ๊กมาร์ก) ของ "{name}"',
-  'warning.METADATA_MERGED': 'ไฟล์ที่ส่งออกใช้ข้อมูลเอกสาร (ชื่อเรื่อง ผู้เขียน) ของไฟล์หลัก ไม่ใช่ของ "{name}"',
+  'warning.METADATA_MERGED':
+    'ไฟล์ที่ส่งออกใช้ข้อมูลเอกสาร (ชื่อเรื่อง ผู้เขียน) ของไฟล์หลัก ไม่ใช่ของ "{name}"',
   'warning.LINKS_DROPPED': 'ลิงก์บางส่วนของ "{name}" ไม่อยู่ในไฟล์ที่ส่งออก',
   'warning.dismiss': 'ปิดข้อควรระวัง',
   'doc.untitled': 'เอกสารไม่มีชื่อ',
@@ -111,7 +113,8 @@ export const th = {
   'dropzone.release': 'ปล่อยเพื่อเปิดไฟล์',
   'dropzone.choose': 'เลือกไฟล์ PDF',
   'open.notPdf': 'ไฟล์ที่วางไม่ใช่ PDF จึงไม่ได้เปิด',
-  'open.extraFilesIgnored': 'เปิดเฉพาะ "{name}" อีก {count} ไฟล์ไม่ได้เปิด (เปิดได้ครั้งละหนึ่งไฟล์)',
+  'open.extraFilesIgnored':
+    'เปิดเฉพาะ "{name}" อีก {count} ไฟล์ไม่ได้เปิด (เปิดได้ครั้งละหนึ่งไฟล์)',
   'app.title': 'ALLPDF - Thai-first PDF Web Toolkit',
   'app.tagline': 'ประมวลผลบนเบราว์เซอร์ 100%',
   'app.isolated': 'Isolated:',

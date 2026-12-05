@@ -30,7 +30,17 @@ function fakeWorker() {
         key,
         context,
         resolve: (b) =>
-          resolve({ docId: 'd', pageIndex: 0, tileX: 0, tileY: 0, tileW: 256, tileH: 256, scale: 1, generation: 1, bitmap: b }),
+          resolve({
+            docId: 'd',
+            pageIndex: 0,
+            tileX: 0,
+            tileY: 0,
+            tileW: 256,
+            tileH: 256,
+            scale: 1,
+            generation: 1,
+            bitmap: b,
+          }),
         reject,
       });
     });
@@ -82,7 +92,10 @@ describe('H2a: TileScheduler', () => {
     const onTileRendered = vi.fn();
     const s = new TileScheduler(cache, { onTileRendered });
     const seen: boolean[] = [];
-    s.request({ key: 'k', render: worker.render('k') }, { onTile: () => seen.push(cache.has('k')) });
+    s.request(
+      { key: 'k', render: worker.render('k') },
+      { onTile: () => seen.push(cache.has('k')) }
+    );
     worker.calls[0]!.resolve(bitmap());
     await flush();
     expect(seen).toEqual([true]);
@@ -92,7 +105,8 @@ describe('H2a: TileScheduler', () => {
   it('keeps at most maxInFlight requests at the worker; the rest wait in order', async () => {
     const worker = fakeWorker();
     const s = new TileScheduler(new TileCache(), { maxInFlight: 2 });
-    for (const k of ['a', 'b', 'c', 'd']) s.request({ key: k, render: worker.render(k) }, listener());
+    for (const k of ['a', 'b', 'c', 'd'])
+      s.request({ key: k, render: worker.render(k) }, listener());
     expect(worker.keys()).toEqual(['a', 'b']);
     expect(s.pending).toBe(4);
 
@@ -198,7 +212,18 @@ describe('H2a: TileScheduler', () => {
   });
 
   it('the tile key changes with everything that changes the image', () => {
-    const base = { sessionId: 1, docId: 'd1', pageIndex: 3, rotation: 0, zoom: 1.15, dpr: 2, pageWidth: 1408, pageHeight: 1822, col: 1, row: 2 };
+    const base = {
+      sessionId: 1,
+      docId: 'd1',
+      pageIndex: 3,
+      rotation: 0,
+      zoom: 1.15,
+      dpr: 2,
+      pageWidth: 1408,
+      pageHeight: 1822,
+      col: 1,
+      row: 2,
+    };
     const key = tileKey(base);
     const variants = [
       { sessionId: 2 },
@@ -322,7 +347,8 @@ describe('H2a.1: TileScheduler retry and timeout', () => {
     vi.useFakeTimers();
     const worker = fakeWorker();
     const s = new TileScheduler(new TileCache(), { maxInFlight: 4 });
-    for (let i = 0; i < 50; i++) s.request({ key: `k${i}`, render: worker.render(`k${i}`) }, listener());
+    for (let i = 0; i < 50; i++)
+      s.request({ key: `k${i}`, render: worker.render(`k${i}`) }, listener());
     expect(worker.keys()).toHaveLength(4);
     expect(vi.getTimerCount()).toBe(4); // one timeout per request at the worker, none for the 46 queued
 
@@ -350,7 +376,12 @@ describe('H2b: TileScheduler priority and generations', () => {
       await flush();
     }
     expect(worker.keys()).toEqual(['busy', 'vis', 'edge1', 'edge2']);
-    expect(worker.calls.map((c) => c.context.priority)).toEqual(['visible', 'visible', 'edge', 'edge']);
+    expect(worker.calls.map((c) => c.context.priority)).toEqual([
+      'visible',
+      'visible',
+      'edge',
+      'edge',
+    ]);
   });
 
   it('a tile that scrolls on screen while queued is sent as on-screen', () => {
@@ -419,7 +450,18 @@ describe('H2b: TileScheduler priority and generations', () => {
 
 describe('H2b: tile key', () => {
   it('changes with the displayed page size (edge tiles are cut to it)', () => {
-    const base = { sessionId: 1, docId: 'd', pageIndex: 0, rotation: 90, zoom: 1, dpr: 1, pageWidth: 792, pageHeight: 612, col: 3, row: 2 };
+    const base = {
+      sessionId: 1,
+      docId: 'd',
+      pageIndex: 0,
+      rotation: 90,
+      zoom: 1,
+      dpr: 1,
+      pageWidth: 792,
+      pageHeight: 612,
+      col: 3,
+      row: 2,
+    };
     expect(tileKey({ ...base, pageWidth: 612, pageHeight: 792 })).not.toBe(tileKey(base));
     expect(tileKey({ ...base, rotation: 270 })).not.toBe(tileKey(base));
   });

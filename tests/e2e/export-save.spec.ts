@@ -78,7 +78,9 @@ test.describe('Sub-task 1.6: Export / Save and Round-trip Verification', () => {
 
     // Mock showSaveFilePicker on the page
     await page.evaluate(() => {
-      (window as unknown as { __savedFilename?: string; __savedBytesLength?: number }).__savedFilename = '';
+      (
+        window as unknown as { __savedFilename?: string; __savedBytesLength?: number }
+      ).__savedFilename = '';
       (window as unknown as { __savedBytesLength?: number }).__savedBytesLength = 0;
 
       (window as unknown as { showSaveFilePicker: unknown }).showSaveFilePicker = async (options: {
@@ -88,7 +90,8 @@ test.describe('Sub-task 1.6: Export / Save and Round-trip Verification', () => {
         return {
           createWritable: async () => ({
             write: async (data: Uint8Array) => {
-              (window as unknown as { __savedBytesLength: number }).__savedBytesLength = data.byteLength;
+              (window as unknown as { __savedBytesLength: number }).__savedBytesLength =
+                data.byteLength;
             },
             close: async () => {},
           }),
@@ -100,12 +103,18 @@ test.describe('Sub-task 1.6: Export / Save and Round-trip Verification', () => {
     await exportBtn.click();
 
     // Verify that showSaveFilePicker was invoked with normalized Thai name
-    await expect.poll(async () => {
-      return page.evaluate(() => (window as unknown as { __savedFilename?: string }).__savedFilename);
-    }).toBe('เอกสาร_แก้ไข.pdf');
+    await expect
+      .poll(async () => {
+        return page.evaluate(
+          () => (window as unknown as { __savedFilename?: string }).__savedFilename
+        );
+      })
+      .toBe('เอกสาร_แก้ไข.pdf');
 
     // Verify bytes were written through the stream
-    const bytesLength = await page.evaluate(() => (window as unknown as { __savedBytesLength?: number }).__savedBytesLength);
+    const bytesLength = await page.evaluate(
+      () => (window as unknown as { __savedBytesLength?: number }).__savedBytesLength
+    );
     expect(bytesLength).toBeGreaterThan(0);
   });
 });

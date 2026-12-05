@@ -19,10 +19,14 @@ test.describe('Sub-task 1.2: Virtualized Tile Renderer & Viewer', () => {
 
     // Instrument PerformanceObserver for Long Tasks (>50ms)
     await page.evaluate(() => {
-      (window as unknown as { __longTasks: Array<{ duration: number; startTime: number }> }).__longTasks = [];
+      (
+        window as unknown as { __longTasks: Array<{ duration: number; startTime: number }> }
+      ).__longTasks = [];
       const observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          (window as unknown as { __longTasks: Array<{ duration: number; startTime: number }> }).__longTasks.push({
+          (
+            window as unknown as { __longTasks: Array<{ duration: number; startTime: number }> }
+          ).__longTasks.push({
             duration: entry.duration,
             startTime: entry.startTime,
           });
@@ -76,7 +80,8 @@ test.describe('Sub-task 1.2: Virtualized Tile Renderer & Viewer', () => {
 
     // 5. Inspect Long Tasks observed during scroll
     const longTasks = await page.evaluate(() => {
-      return (window as unknown as { __longTasks: Array<{ duration: number; startTime: number }> }).__longTasks;
+      return (window as unknown as { __longTasks: Array<{ duration: number; startTime: number }> })
+        .__longTasks;
     });
 
     // No main-thread stall over 50ms. On failure the message lists every long task
@@ -85,7 +90,10 @@ test.describe('Sub-task 1.2: Virtualized Tile Renderer & Viewer', () => {
     const criticalLongTasks = longTasks
       .filter((t) => t.duration > 50)
       .map((t) => ({ startMs: Math.round(t.startTime), durationMs: Math.round(t.duration) }));
-    expect(criticalLongTasks, `long tasks over 50 ms: ${JSON.stringify(criticalLongTasks)}`).toEqual([]);
+    expect(
+      criticalLongTasks,
+      `long tasks over 50 ms: ${JSON.stringify(criticalLongTasks)}`
+    ).toEqual([]);
 
     // 6. Test Zoom controls
     const zoomDisplay = page.getByTestId('zoom-display');

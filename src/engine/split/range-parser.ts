@@ -9,8 +9,7 @@ export interface SplitGroup {
 }
 
 export type SplitResult =
-  | { success: true; groups: SplitGroup[] }
-  | { success: false; error: SplitRangeError };
+  { success: true; groups: SplitGroup[] } | { success: false; error: SplitRangeError };
 
 /**
  * Parses user-entered page ranges string (e.g. "1-3,5,8-", "-4") against totalActivePages.
@@ -81,7 +80,10 @@ export function parsePageRanges(rangeStr: string, totalActivePages: number): Spl
         indices.push(p - 1);
       }
       groups.push({
-        name: start === totalActivePages ? `page_${start}.pdf` : `pages_${start}-${totalActivePages}.pdf`,
+        name:
+          start === totalActivePages
+            ? `page_${start}.pdf`
+            : `pages_${start}-${totalActivePages}.pdf`,
         pageIndices: indices,
       });
       continue;

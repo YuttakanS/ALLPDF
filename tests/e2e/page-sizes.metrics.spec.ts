@@ -29,7 +29,9 @@ for (const dpr of [1, 2]) {
   test.describe(`DPR ${dpr}`, () => {
     test.use({ deviceScaleFactor: dpr });
     for (const size of SIZES) {
-      test(`${size.name}, 100 pages: each tile is rendered about once on open, scroll and zoom`, async ({ page }) => {
+      test(`${size.name}, 100 pages: each tile is rendered about once on open, scroll and zoom`, async ({
+        page,
+      }) => {
         await expectRendersOncePerTile(page, 100, { width: size.width, height: size.height });
       });
     }
@@ -39,15 +41,32 @@ for (const dpr of [1, 2]) {
 // DPR 1 is where tiles asked at the default size show most (at DPR 2 the extra renders
 // of a page are spread over 2.8x more tiles: 1.08-1.16 before the fix, near the limit).
 // 500 pages: the sizes take longest to arrive (1.44 before the fix).
-test('A4 portrait, 500 pages, DPR 1: each tile is rendered about once on open, scroll and zoom', async ({ page }) => {
+test('A4 portrait, 500 pages, DPR 1: each tile is rendered about once on open, scroll and zoom', async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await expectRendersOncePerTile(page, 500, { width: 595, height: 842 });
 });
 
 const PICTURE_DOCS = [
-  { name: 'A4 portrait', pages: 2, make: () => createSyntheticPdf({ pageCount: 6, content: true, seed: 21, width: 595, height: 842 }) },
-  { name: 'A4 landscape', pages: 2, make: () => createSyntheticPdf({ pageCount: 6, content: true, seed: 22, width: 842, height: 595 }) },
-  { name: 'A5', pages: 3, make: () => createSyntheticPdf({ pageCount: 6, content: true, seed: 23, width: 420, height: 595 }) },
+  {
+    name: 'A4 portrait',
+    pages: 2,
+    make: () =>
+      createSyntheticPdf({ pageCount: 6, content: true, seed: 21, width: 595, height: 842 }),
+  },
+  {
+    name: 'A4 landscape',
+    pages: 2,
+    make: () =>
+      createSyntheticPdf({ pageCount: 6, content: true, seed: 22, width: 842, height: 595 }),
+  },
+  {
+    name: 'A5',
+    pages: 3,
+    make: () =>
+      createSyntheticPdf({ pageCount: 6, content: true, seed: 23, width: 420, height: 595 }),
+  },
   {
     name: 'mixed sizes and /Rotate',
     pages: 4,
@@ -68,17 +87,23 @@ for (const dpr of [1, 2]) {
     test.use({ deviceScaleFactor: dpr, viewport: { width: 1280, height: 1800 } });
 
     for (const doc of PICTURE_DOCS) {
-      test(`${doc.name}: the first ${doc.pages} pages equal MuPDF tiles pixel for pixel`, async ({ page }) => {
+      test(`${doc.name}: the first ${doc.pages} pages equal MuPDF tiles pixel for pixel`, async ({
+        page,
+      }) => {
         test.setTimeout(120_000);
         const bytes = doc.make();
         await page.goto('/');
         await openViaInput(page, bytes, 'sizes.pdf');
-        await expect(page.locator('[data-testid="page-container"][data-page-index="0"] canvas').first()).toBeAttached({
+        await expect(
+          page.locator('[data-testid="page-container"][data-page-index="0"] canvas').first()
+        ).toBeAttached({
           timeout: 15_000,
         });
         expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
         await expect
-          .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), { timeout: 10_000 })
+          .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), {
+            timeout: 10_000,
+          })
           .toEqual([]);
         await expect(page.getByTestId('zoom-display')).toHaveText('100%');
 

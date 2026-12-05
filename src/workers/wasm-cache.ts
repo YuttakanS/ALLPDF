@@ -24,7 +24,10 @@ export interface CacheStorageLike {
  * Returns the URL kept, or null when there is nothing to do. Never throws: offline
  * use is an extra, opening a document must not fail because of it.
  */
-export async function keepWasmCached(resourceUrls: readonly string[], storage: CacheStorageLike): Promise<string | null> {
+export async function keepWasmCached(
+  resourceUrls: readonly string[],
+  storage: CacheStorageLike
+): Promise<string | null> {
   try {
     const url = resourceUrls.find((u) => u.split('?')[0]?.endsWith('.wasm'));
     if (!url) return null;

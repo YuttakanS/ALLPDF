@@ -31,9 +31,23 @@ const cdpPort = Number(arg('cdp-port', 9341));
 
 const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
 // A4 portrait
-const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, width: 595, height: 842, label: `H3-${pages}` }));
+const pdf = Buffer.from(
+  createSyntheticPdf({
+    pageCount: pages,
+    content: true,
+    width: 595,
+    height: 842,
+    label: `H3-${pages}`,
+  })
+);
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css' };
+const MIME = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.wasm': 'application/wasm',
+  '.css': 'text/css',
+};
 const server = createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -88,23 +102,46 @@ async function attachPdfWorker(cdp) {
   const { targetInfos } = await cdp.send('Target.getTargets');
   const pageTarget = targetInfos.find((t) => t.type === 'page' && t.url.startsWith(url));
   if (!pageTarget) throw new Error('page target not found');
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: pageTarget.targetId, flatten: true });
+  const { sessionId } = await cdp.send('Target.attachToTarget', {
+    targetId: pageTarget.targetId,
+    flatten: true,
+  });
   const found = new Promise((resolve) => {
     cdp.on((m) => {
-      if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.url.includes('pdf.worker')) resolve(m.params.sessionId);
+      if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.url.includes('pdf.worker'))
+        resolve(m.params.sessionId);
     });
   });
-  await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId);
-  return Promise.race([found, new Promise((_, rej) => setTimeout(() => rej(new Error('pdf worker not found')), 5000))]);
+  await cdp.send(
+    'Target.setAutoAttach',
+    { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
+    sessionId
+  );
+  return Promise.race([
+    found,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('pdf worker not found')), 5000)),
+  ]);
 }
 
 async function workerHeap(cdp, session) {
   const heap = await cdp.send('Runtime.getHeapUsage', {}, session);
-  const proto = await cdp.send('Runtime.evaluate', { expression: 'WebAssembly.Memory.prototype' }, session);
-  const q = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.result.objectId }, session);
+  const proto = await cdp.send(
+    'Runtime.evaluate',
+    { expression: 'WebAssembly.Memory.prototype' },
+    session
+  );
+  const q = await cdp.send(
+    'Runtime.queryObjects',
+    { prototypeObjectId: proto.result.objectId },
+    session
+  );
   const r = await cdp.send(
     'Runtime.callFunctionOn',
-    { objectId: q.objects.objectId, functionDeclaration: 'function(){ return this.map((m) => m.buffer.byteLength); }', returnByValue: true },
+    {
+      objectId: q.objects.objectId,
+      functionDeclaration: 'function(){ return this.map((m) => m.buffer.byteLength); }',
+      returnByValue: true,
+    },
     session
   );
   return { js: heap.usedSize, wasm: r.result.value.reduce((a, b) => a + b, 0) };
@@ -123,8 +160,13 @@ try {
     const wasmMb = [];
     const jsMb = [];
     for (let round = 1; round <= rounds; round++) {
-      await page.getByTestId('file-input').setInputFiles({ name: `r${round}.pdf`, mimeType: 'application/pdf', buffer: pdf });
-      await page.getByTestId('page-count').filter({ hasText: `/ ${pages}` }).waitFor({ timeout: 60_000 });
+      await page
+        .getByTestId('file-input')
+        .setInputFiles({ name: `r${round}.pdf`, mimeType: 'application/pdf', buffer: pdf });
+      await page
+        .getByTestId('page-count')
+        .filter({ hasText: `/ ${pages}` })
+        .waitFor({ timeout: 60_000 });
       // First tiles and thumbnails of the new file, and the close of the old one
       await page.waitForTimeout(1200);
       ws ??= await attachPdfWorker(cdp);
@@ -132,7 +174,9 @@ try {
       wasmMb.push(mb(h.wasm));
       jsMb.push(mb(h.js));
     }
-    console.log(`[H3-CLOSE-PROBE] ${JSON.stringify({ label, run, pages, fileMb: mb(pdf.length), rounds, wasmMb, jsMb })}`);
+    console.log(
+      `[H3-CLOSE-PROBE] ${JSON.stringify({ label, run, pages, fileMb: mb(pdf.length), rounds, wasmMb, jsMb })}`
+    );
     cdp.close();
     await context.close();
   }

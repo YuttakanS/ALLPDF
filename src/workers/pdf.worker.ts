@@ -172,7 +172,11 @@ export function displayMatrix(bounds: readonly number[], rotation: PageRotation)
 }
 
 /** Size of one page in points (CropBox, the file's /Rotate applied) and its /Rotate. */
-function measurePage(mupdf: typeof MuPdfType, doc: MuPdfType.PDFDocument, pageIndex: number): PageSize {
+function measurePage(
+  mupdf: typeof MuPdfType,
+  doc: MuPdfType.PDFDocument,
+  pageIndex: number
+): PageSize {
   const page = doc.loadPage(pageIndex);
   try {
     const bounds = page.getBounds(mupdf.Page.CROP_BOX);
@@ -228,7 +232,9 @@ export async function processWorkerRequest(
 
   if (__ALLPDF_METRICS__ && action === 'DEBUG_METRICS') {
     const payload = (request.payload ?? {}) as DebugMetricsPayload;
-    return { reply: { id, action, success: true, result: metricsSnapshot(payload.reset === true) } };
+    return {
+      reply: { id, action, success: true, result: metricsSnapshot(payload.reset === true) },
+    };
   }
 
   try {
@@ -478,7 +484,9 @@ export async function processWorkerRequest(
             if (!pageSpec) continue;
             const srcDoc = activeDocs.get(pageSpec.sourceDocId);
             if (!srcDoc) {
-              throw new CorruptFileError(`Document ${pageSpec.sourceDocId} is not loaded or has been closed.`);
+              throw new CorruptFileError(
+                `Document ${pageSpec.sourceDocId} is not loaded or has been closed.`
+              );
             }
 
             // Check for dropped outlines
@@ -502,7 +510,7 @@ export async function processWorkerRequest(
                 const pageObj = page.getObject();
                 const currentRotate = pageObj.get('Rotate')?.valueOf() ?? 0;
                 const effectiveRotate =
-                  ((Number(currentRotate) + pageSpec.rotationDelta) % 360 + 360) % 360;
+                  (((Number(currentRotate) + pageSpec.rotationDelta) % 360) + 360) % 360;
                 pageObj.put('Rotate', dstDoc.newInteger(effectiveRotate));
               } finally {
                 page.destroy();
@@ -611,16 +619,29 @@ function queueEntry(request: WorkerRequestEnvelope): QueueEntry<WorkerRequestEnv
       };
     }
     case 'PAGE_RENDER_THUMBNAIL':
-      return { value: request, priority: PRIORITY.thumbnail, docId: (request.payload as PageRenderThumbnailPayload).docId };
+      return {
+        value: request,
+        priority: PRIORITY.thumbnail,
+        docId: (request.payload as PageRenderThumbnailPayload).docId,
+      };
     case 'DOC_PAGE_SIZES':
-      return { value: request, priority: PRIORITY.pageSizes, docId: (request.payload as DocPageSizesPayload).docId };
+      return {
+        value: request,
+        priority: PRIORITY.pageSizes,
+        docId: (request.payload as DocPageSizesPayload).docId,
+      };
     default:
       return { value: request, priority: PRIORITY.document };
   }
 }
 
 function staleReply(request: WorkerRequestEnvelope): WorkerResponseEnvelope {
-  return { id: request.id, action: request.action, success: false, error: serializeError(new StaleRequestError()) };
+  return {
+    id: request.id,
+    action: request.action,
+    success: false,
+    error: serializeError(new StaleRequestError()),
+  };
 }
 
 /** Resolves after the event loop has run once (messages that arrived are dispatched). */
@@ -673,13 +694,17 @@ export interface WorkerDispatcherOptions {
   pageSizesSliceMs?: number;
 }
 
-export function createWorkerDispatcher(post: ReplyPoster, options: WorkerDispatcherOptions = {}): WorkerDispatcher {
+export function createWorkerDispatcher(
+  post: ReplyPoster,
+  options: WorkerDispatcherOptions = {}
+): WorkerDispatcher {
   const sliceMs = options.pageSizesSliceMs ?? PAGE_SIZES_SLICE_MS;
   let inQueueOrRunning = 0;
   const sizesProgress = new Map<string, PageSize[]>();
   const answer: ReplyPoster = (reply, transfers) => {
     inQueueOrRunning--;
-    if (__ALLPDF_METRICS__ && metrics) metrics.workerInFlight = Math.max(0, metrics.workerInFlight - 1);
+    if (__ALLPDF_METRICS__ && metrics)
+      metrics.workerInFlight = Math.max(0, metrics.workerInFlight - 1);
     // H2b.1 (Reviewer N1): a reply that cannot be posted (e.g. a transfer the browser
     // refuses) is answered with the error instead, and the queue goes on. Before, the
     // throw left drain(): that request never got an answer and the queue stopped until
@@ -722,7 +747,8 @@ export function createWorkerDispatcher(post: ReplyPoster, options: WorkerDispatc
           const { reply, transfers } = await processWorkerRequest(request);
           answer(reply, transfers);
           // Work of the closed document queued since (e.g. the rest of its page sizes)
-          if (request.action === 'DOC_CLOSE') queue.dropDocument((request.payload as DocClosePayload).docId);
+          if (request.action === 'DOC_CLOSE')
+            queue.dropDocument((request.payload as DocClosePayload).docId);
         }
         // Let messages that arrived meanwhile into the queue before the next pick
         await yieldToEvents();
@@ -744,9 +770,11 @@ export function createWorkerDispatcher(post: ReplyPoster, options: WorkerDispatc
       }
       inQueueOrRunning++;
       if (__ALLPDF_METRICS__ && metrics) {
-        metrics.requestsByAction[request.action] = (metrics.requestsByAction[request.action] ?? 0) + 1;
+        metrics.requestsByAction[request.action] =
+          (metrics.requestsByAction[request.action] ?? 0) + 1;
         metrics.workerInFlight++;
-        if (metrics.workerInFlight > metrics.workerInFlightPeak) metrics.workerInFlightPeak = metrics.workerInFlight;
+        if (metrics.workerInFlight > metrics.workerInFlightPeak)
+          metrics.workerInFlightPeak = metrics.workerInFlight;
       }
       if (request.action === 'DOC_CLOSE') {
         // Queued work of a closing document is answered as stale, not done

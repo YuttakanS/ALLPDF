@@ -140,14 +140,12 @@ const ThumbnailItem: React.FC<ThumbnailItemProps> = ({
     >
       <div
         style={{
-          border:
-            isSelected || isActive
-              ? '2px solid #1a73e8'
-              : '1px solid #dadce0',
+          border: isSelected || isActive ? '2px solid #1a73e8' : '1px solid #dadce0',
           borderRadius: '4px',
           overflow: 'hidden',
           backgroundColor: '#ffffff',
-          boxShadow: isSelected || isActive ? '0 0 0 2px rgba(26,115,232,0.3)' : '0 1px 3px rgba(0,0,0,0.1)',
+          boxShadow:
+            isSelected || isActive ? '0 0 0 2px rgba(26,115,232,0.3)' : '0 1px 3px rgba(0,0,0,0.1)',
           transition: 'all 0.15s ease',
           display: 'flex',
           alignItems: 'center',
@@ -310,7 +308,9 @@ export const ThumbnailSidebar = memo(function ThumbnailSidebar({
           overflowY: 'auto',
         }}
       >
-        <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#5f6368', marginBottom: '4px' }}>
+        <div
+          style={{ fontSize: '0.75rem', fontWeight: 600, color: '#5f6368', marginBottom: '4px' }}
+        >
           {t('sidebar.activeDocs', { count: docIds.length })}
         </div>
         {docIds.map((dId) => {

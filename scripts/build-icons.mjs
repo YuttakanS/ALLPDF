@@ -44,7 +44,11 @@ function draw(size) {
   // "PDF", bold, centred on the sheet (text space has y up: flip it)
   const font = new mupdf.Font('Helvetica-Bold');
   const fontSize = 92;
-  const width = [...'PDF'].reduce((w, ch) => w + font.advanceGlyph(font.encodeCharacter(ch.codePointAt(0)), 0), 0) * fontSize;
+  const width =
+    [...'PDF'].reduce(
+      (w, ch) => w + font.advanceGlyph(font.encodeCharacter(ch.codePointAt(0)), 0),
+      0
+    ) * fontSize;
   const text = new mupdf.Text();
   text.showString(font, [fontSize, 0, 0, -fontSize, 256 - width / 2, 330], 'PDF');
   device.fillText(text, ctm, rgb, BLUE, 1);

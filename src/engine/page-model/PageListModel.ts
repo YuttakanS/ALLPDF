@@ -86,11 +86,7 @@ export class PageListModel {
     this.commandManager.execute(new RestorePagesCommand(this, pageIds));
   }
 
-  movePages(
-    pageIds: string[],
-    targetId: string,
-    position: 'before' | 'after' = 'before'
-  ): void {
+  movePages(pageIds: string[], targetId: string, position: 'before' | 'after' = 'before'): void {
     if (pageIds.length === 0 || pageIds.includes(targetId)) return;
     this.commandManager.execute(new MovePagesCommand(this, pageIds, targetId, position));
   }

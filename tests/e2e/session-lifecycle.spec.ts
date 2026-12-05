@@ -33,7 +33,9 @@ test('H1a: a newly opened file starts a fresh session named after the file', asy
   await openViaInput(page, 5, 'second.pdf', 2);
   await expect(page.getByTestId('page-count')).toHaveText('/ 5', { timeout: 15_000 });
   await expect(primaryDocName(page)).toContainText('second.pdf');
-  await expect(page.getByTestId('doc-manager').locator('[data-testid^="doc-item-"]')).toHaveCount(1);
+  await expect(page.getByTestId('doc-manager').locator('[data-testid^="doc-item-"]')).toHaveCount(
+    1
+  );
   await expect(page.getByTestId('undo-btn')).toBeDisabled();
   await expect(page.getByTestId('redo-btn')).toBeDisabled();
   await expect(page.getByTestId('page-number-input')).toHaveValue('1');

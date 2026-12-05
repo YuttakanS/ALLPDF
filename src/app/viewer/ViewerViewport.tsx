@@ -1,6 +1,11 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { countRender } from '../state/render-counters';
-import { findLayoutRange, selectMaxPageWidth, selectPageLayouts, selectTotalHeight } from '../state/selectors';
+import {
+  findLayoutRange,
+  selectMaxPageWidth,
+  selectPageLayouts,
+  selectTotalHeight,
+} from '../state/selectors';
 import { useSessionSelector, useSessionStore } from '../state/session-store';
 import { PAGE_GAP, VIEWPORT_MARGIN } from './constants';
 import { PageView } from './PageView';
@@ -87,7 +92,10 @@ export const ViewerViewport = memo(function ViewerViewport() {
 
   // Pages in the window, by binary search over the sorted layouts
   const [firstPage, endPage] = findLayoutRange(pageLayouts, bufferTop, bufferBottom);
-  const visiblePages = useMemo(() => pageLayouts.slice(firstPage, endPage), [pageLayouts, firstPage, endPage]);
+  const visiblePages = useMemo(
+    () => pageLayouts.slice(firstPage, endPage),
+    [pageLayouts, firstPage, endPage]
+  );
 
   // Touch pinch-to-zoom
   const touchDistanceRef = useRef<number | null>(null);
@@ -99,7 +107,12 @@ export const ViewerViewport = memo(function ViewerViewport() {
     }
   };
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (e.touches.length === 2 && e.touches[0] && e.touches[1] && touchDistanceRef.current !== null) {
+    if (
+      e.touches.length === 2 &&
+      e.touches[0] &&
+      e.touches[1] &&
+      touchDistanceRef.current !== null
+    ) {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const newDistance = Math.hypot(dx, dy);

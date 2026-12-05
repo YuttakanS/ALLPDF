@@ -75,11 +75,15 @@ export const AppContent: React.FC = () => {
     setIsIsolated(window.crossOriginIsolated === true);
   }, []);
 
-  const submitPassword = useCallback((password: string) => void opener.submitPassword(password), [opener]);
+  const submitPassword = useCallback(
+    (password: string) => void opener.submitPassword(password),
+    [opener]
+  );
   const cancelPassword = useCallback(() => opener.cancelPassword(), [opener]);
 
   const openFile = useCallback(
-    (file: File) => opener.open({ name: file.name, size: file.size, read: () => file.arrayBuffer() }),
+    (file: File) =>
+      opener.open({ name: file.name, size: file.size, read: () => file.arrayBuffer() }),
     [opener]
   );
 
@@ -107,7 +111,10 @@ export const AppContent: React.FC = () => {
     }
     setNotice(
       ignored.length > 0
-        ? { kind: 'info', text: t('open.extraFilesIgnored', { name: pdf.name, count: ignored.length }) }
+        ? {
+            kind: 'info',
+            text: t('open.extraFilesIgnored', { name: pdf.name, count: ignored.length }),
+          }
         : null
     );
     void openFile(pdf);
@@ -264,7 +271,10 @@ export const AppContent: React.FC = () => {
           </SessionStoreContext.Provider>
         </main>
       ) : (
-        <DropZone onFiles={(files) => void handleDroppedFiles(files)} fileInputId="pdf-upload-input" />
+        <DropZone
+          onFiles={(files) => void handleDroppedFiles(files)}
+          fileInputId="pdf-upload-input"
+        />
       )}
     </div>
   );

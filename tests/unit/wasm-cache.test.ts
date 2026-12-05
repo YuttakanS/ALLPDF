@@ -31,7 +31,10 @@ const WASM = 'https://app.example/assets/mupdf-wasm-AAAA1111.wasm';
 describe('H5: keepWasmCached', () => {
   it('adds the fetched .wasm to the cache the service worker reads', async () => {
     const f = fakeStorage();
-    const kept = await keepWasmCached(['https://app.example/assets/mupdf-BBBB.js', WASM], f.storage);
+    const kept = await keepWasmCached(
+      ['https://app.example/assets/mupdf-BBBB.js', WASM],
+      f.storage
+    );
     expect(kept).toBe(WASM);
     expect(f.opened).toEqual([WASM_CACHE_NAME]);
     expect(f.added).toEqual([WASM]);
@@ -47,7 +50,9 @@ describe('H5: keepWasmCached', () => {
 
   it('does nothing when no .wasm was fetched', async () => {
     const f = fakeStorage();
-    expect(await keepWasmCached(['https://app.example/assets/index-CCCC.js'], f.storage)).toBeNull();
+    expect(
+      await keepWasmCached(['https://app.example/assets/index-CCCC.js'], f.storage)
+    ).toBeNull();
     expect(f.opened).toEqual([]);
   });
 

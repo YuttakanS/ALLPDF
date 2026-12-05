@@ -98,13 +98,73 @@ const IMAGE_W = 320;
 const IMAGE_H = 240;
 
 const WORDS = [
-  'lorem', 'ipsum', 'dolor', 'sit', 'amet', 'consectetur', 'adipiscing', 'elit', 'sed', 'do',
-  'eiusmod', 'tempor', 'incididunt', 'ut', 'labore', 'et', 'dolore', 'magna', 'aliqua', 'enim',
-  'ad', 'minim', 'veniam', 'quis', 'nostrud', 'exercitation', 'ullamco', 'laboris', 'nisi',
-  'aliquip', 'ex', 'ea', 'commodo', 'consequat', 'duis', 'aute', 'irure', 'in', 'reprehenderit',
-  'voluptate', 'velit', 'esse', 'cillum', 'fugiat', 'nulla', 'pariatur', 'excepteur', 'sint',
-  'occaecat', 'cupidatat', 'non', 'proident', 'sunt', 'culpa', 'qui', 'officia', 'deserunt',
-  'mollit', 'anim', 'id', 'est', 'laborum', 'report', 'section', 'table', 'figure', '2026',
+  'lorem',
+  'ipsum',
+  'dolor',
+  'sit',
+  'amet',
+  'consectetur',
+  'adipiscing',
+  'elit',
+  'sed',
+  'do',
+  'eiusmod',
+  'tempor',
+  'incididunt',
+  'ut',
+  'labore',
+  'et',
+  'dolore',
+  'magna',
+  'aliqua',
+  'enim',
+  'ad',
+  'minim',
+  'veniam',
+  'quis',
+  'nostrud',
+  'exercitation',
+  'ullamco',
+  'laboris',
+  'nisi',
+  'aliquip',
+  'ex',
+  'ea',
+  'commodo',
+  'consequat',
+  'duis',
+  'aute',
+  'irure',
+  'in',
+  'reprehenderit',
+  'voluptate',
+  'velit',
+  'esse',
+  'cillum',
+  'fugiat',
+  'nulla',
+  'pariatur',
+  'excepteur',
+  'sint',
+  'occaecat',
+  'cupidatat',
+  'non',
+  'proident',
+  'sunt',
+  'culpa',
+  'qui',
+  'officia',
+  'deserunt',
+  'mollit',
+  'anim',
+  'id',
+  'est',
+  'laborum',
+  'report',
+  'section',
+  'table',
+  'figure',
+  '2026',
 ];
 
 /** Small deterministic PRNG (mulberry32). */
@@ -171,7 +231,9 @@ function buildPageContent(
   const imgH = (imgW * IMAGE_H) / IMAGE_W;
   const imgX = width - imgW - 36;
   const imgY = height - 80 - imgH;
-  ops.push(`q ${fmt(imgW)} 0 0 ${fmt(imgH)} ${fmt(imgX)} ${fmt(imgY)} cm /Im${pageNo % IMAGE_COUNT} Do Q`);
+  ops.push(
+    `q ${fmt(imgW)} 0 0 ${fmt(imgH)} ${fmt(imgX)} ${fmt(imgY)} cm /Im${pageNo % IMAGE_COUNT} Do Q`
+  );
   ops.push(`0.2 0.2 0.2 RG 1 w ${fmt(imgX)} ${fmt(imgY)} ${fmt(imgW)} ${fmt(imgH)} re S`);
 
   // 4. Body text: ~45 lines of words, left column next to the image, then full width
@@ -213,9 +275,15 @@ function buildPageContent(
   const cy = chartY + chartH / 2;
   const r = 60;
   let angle = 0;
-  const colors = ['0.85 0.33 0.31', '0.98 0.74 0.02', '0.20 0.66 0.33', '0.26 0.52 0.96', '0.6 0.3 0.7'];
+  const colors = [
+    '0.85 0.33 0.31',
+    '0.98 0.74 0.02',
+    '0.20 0.66 0.33',
+    '0.26 0.52 0.96',
+    '0.6 0.3 0.7',
+  ];
   for (let i = 0; i < 5; i++) {
-    const sweep = i === 4 ? Math.PI * 2 - angle : (0.6 + rng() * 0.8) * (Math.PI * 2) / 5;
+    const sweep = i === 4 ? Math.PI * 2 - angle : ((0.6 + rng() * 0.8) * (Math.PI * 2)) / 5;
     const a0 = angle;
     const a1 = angle + sweep;
     const k = (4 / 3) * Math.tan((a1 - a0) / 4);
@@ -249,7 +317,9 @@ function buildPageContent(
   );
 
   // 6. Footer
-  ops.push(`BT /F1 8 Tf 0.4 0.4 0.4 rg 36 24 Td (${pdfText(`Synthetic test document ${label} / page ${pageNo}`)}) Tj ET`);
+  ops.push(
+    `BT /F1 8 Tf 0.4 0.4 0.4 rg 36 24 Td (${pdfText(`Synthetic test document ${label} / page ${pageNo}`)}) Tj ET`
+  );
 
   return ops.join('\n');
 }

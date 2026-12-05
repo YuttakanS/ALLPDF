@@ -40,13 +40,18 @@ export async function startStaticServer(root: string): Promise<{
       res.writeHead(403).end();
       return;
     }
-    Promise.resolve(held.get(path)).then(() => readFile(file)).then(
-      (body) => {
-        res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', ...headers });
-        res.end(body);
-      },
-      () => res.writeHead(404, headers).end('not found')
-    );
+    Promise.resolve(held.get(path))
+      .then(() => readFile(file))
+      .then(
+        (body) => {
+          res.writeHead(200, {
+            'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
+            ...headers,
+          });
+          res.end(body);
+        },
+        () => res.writeHead(404, headers).end('not found')
+      );
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;

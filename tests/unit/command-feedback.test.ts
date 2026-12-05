@@ -24,8 +24,13 @@ import { NodeWorkerTransport } from '../helpers/test-transport';
 const client = new WorkerClient(new NodeWorkerTransport());
 const pdfBytes = (pageCount: number, seed: number) =>
   createSyntheticPdf({ pageCount, content: true, seed, width: 595, height: 842 });
-const translator = (dict: Record<string, string>) => (key: TranslationKey, params?: Record<string, string | number>) =>
-  Object.entries(params ?? {}).reduce((text, [k, v]) => text.replaceAll(`{${k}}`, String(v)), dict[key] ?? key);
+const translator =
+  (dict: Record<string, string>) =>
+  (key: TranslationKey, params?: Record<string, string | number>) =>
+    Object.entries(params ?? {}).reduce(
+      (text, [k, v]) => text.replaceAll(`{${k}}`, String(v)),
+      dict[key] ?? key
+    );
 const tTh = translator(th);
 const tEn = translator(en);
 
@@ -41,7 +46,8 @@ afterEach(async () => {
 });
 
 const toastsOf = (store: SessionStore) => store.getState().toasts.map((x) => [x.type, x.message]);
-const pdfFile = (bytes: ArrayBuffer | string, name: string) => new File([bytes], name, { type: 'application/pdf' });
+const pdfFile = (bytes: ArrayBuffer | string, name: string) =>
+  new File([bytes], name, { type: 'application/pdf' });
 
 describe('H4: export file name', () => {
   it('comes from the source file name', () => {
@@ -84,7 +90,9 @@ describe('H4: failures are shown', () => {
 
   it('merge of a file that is not a PDF: error toast, nothing added', async () => {
     const store = await sessionOf('a.pdf', 74);
-    await createViewerCommands(store, tTh).addFiles([new File(['hello'], 'notes.txt', { type: 'text/plain' })]);
+    await createViewerCommands(store, tTh).addFiles([
+      new File(['hello'], 'notes.txt', { type: 'text/plain' }),
+    ]);
     expect(selectActivePageCount(store.getState())).toBe(3);
     expect(toastsOf(store)).toEqual([['error', tTh('toast.mergeNotPdf', { name: 'notes.txt' })]]);
   });
@@ -98,7 +106,9 @@ describe('H4: failures are shown', () => {
       },
     };
     await createViewerCommands(store, tTh, deps).exportPdf();
-    expect(toastsOf(store)).toEqual([['error', tTh('toast.exportFailed', { reason: th['error.CorruptFile'] })]]);
+    expect(toastsOf(store)).toEqual([
+      ['error', tTh('toast.exportFailed', { reason: th['error.CorruptFile'] })],
+    ]);
     // The engine's own message never reaches the user
     expect(toastsOf(store)[0]![1]).not.toContain('boom');
     expect(store.getState().isBusy).toBe(false);
@@ -113,7 +123,9 @@ describe('H4: failures are shown', () => {
       },
     };
     await createViewerCommands(store, tTh, deps).exportPdf();
-    expect(toastsOf(store)).toEqual([['error', tTh('toast.exportFailed', { reason: th['error.InternalError'] })]]);
+    expect(toastsOf(store)).toEqual([
+      ['error', tTh('toast.exportFailed', { reason: th['error.InternalError'] })],
+    ]);
   });
 
   it('export with no page left: a warning, nothing is exported', async () => {
@@ -121,7 +133,10 @@ describe('H4: failures are shown', () => {
     const model = store.session!.pageModel;
     model.deletePages(model.getActivePages().map((p) => p.id));
     const exportPages = vi.fn(defaultViewerCommandDeps.exportPages);
-    await createViewerCommands(store, tTh, { ...defaultViewerCommandDeps, exportPages }).exportPdf();
+    await createViewerCommands(store, tTh, {
+      ...defaultViewerCommandDeps,
+      exportPages,
+    }).exportPdf();
     expect(exportPages).not.toHaveBeenCalled();
     expect(toastsOf(store)).toEqual([['warning', th['toast.exportNoPages']]]);
   });
@@ -135,7 +150,9 @@ describe('H4: failures are shown', () => {
       },
     };
     await createViewerCommands(store, tTh, deps).executeSplit([]);
-    expect(toastsOf(store)).toEqual([['error', tTh('toast.splitFailed', { reason: th['error.InternalError'] })]]);
+    expect(toastsOf(store)).toEqual([
+      ['error', tTh('toast.splitFailed', { reason: th['error.InternalError'] })],
+    ]);
     expect(store.getState().isBusy).toBe(false);
   });
 });
@@ -168,7 +185,9 @@ describe('H4: a command dropped because another file was opened says so', () => 
     await exporting;
 
     expect(saveExport).not.toHaveBeenCalled();
-    expect(toastsOf(store)).toEqual([['warning', tTh('toast.exportCancelled', { name: 'รายงาน.pdf' })]]);
+    expect(toastsOf(store)).toEqual([
+      ['warning', tTh('toast.exportCancelled', { name: 'รายงาน.pdf' })],
+    ]);
     expect(store.getState().isBusy).toBe(false);
   });
 
@@ -196,7 +215,9 @@ describe('H4: a command dropped because another file was opened says so', () => 
 
     expect(download).not.toHaveBeenCalled();
     // A document without a file name is called by the generic label
-    expect(toastsOf(store)).toEqual([['warning', tTh('toast.splitCancelled', { name: th['doc.untitled'] })]]);
+    expect(toastsOf(store)).toEqual([
+      ['warning', tTh('toast.splitCancelled', { name: th['doc.untitled'] })],
+    ]);
   });
 
   it('the session ended (no new file): no toast anywhere', async () => {
@@ -255,14 +276,19 @@ describe('H3 + H4 review', () => {
     ]);
 
     const toasts = toastsOf(store);
-    expect(toasts[0]).toEqual(['error', tTh('toast.mergeFailed', { name: 'หน้าเสีย.pdf', reason: th['error.CorruptFile'] })]);
+    expect(toasts[0]).toEqual([
+      'error',
+      tTh('toast.mergeFailed', { name: 'หน้าเสีย.pdf', reason: th['error.CorruptFile'] }),
+    ]);
     expect(toasts[1]![0]).toBe('success');
     expect(selectActivePageCount(store.getState())).toBe(5);
     // The refused document is closed and gone from the session: no bytes, no sizes
     expect(bad!.isClosed).toBe(true);
     expect(store.getState().docs.has(bad!.docId)).toBe(false);
     expect(store.getState().docMeta[bad!.docId]).toBeUndefined();
-    expect([...store.getState().pageSizes.keys()].some((k) => k.startsWith(bad!.docId))).toBe(false);
+    expect([...store.getState().pageSizes.keys()].some((k) => k.startsWith(bad!.docId))).toBe(
+      false
+    );
     expect(store.sessionBytes()).toBe(bytesBefore + pdfBytes(2, 86).byteLength);
   });
 

@@ -26,7 +26,9 @@ const stores: SessionStore[] = [];
 function setup() {
   const store = new SessionStore();
   stores.push(store);
-  const opener = new DocumentOpener(store, (bytes, password) => PdfDocument.open(bytes, { client, password }));
+  const opener = new DocumentOpener(store, (bytes, password) =>
+    PdfDocument.open(bytes, { client, password })
+  );
   return { store, opener };
 }
 afterEach(async () => {
@@ -59,7 +61,11 @@ describe('H1b: password flow', () => {
     expect(store.session).toBeNull();
 
     await opener.submitPassword('wrong');
-    expect(opener.getState()).toMatchObject({ status: 'needsPassword', wrongPassword: true, checking: false });
+    expect(opener.getState()).toMatchObject({
+      status: 'needsPassword',
+      wrongPassword: true,
+      checking: false,
+    });
     expect(getActiveDocCount()).toBe(base);
     expect(destroyed).toHaveBeenCalledTimes(2);
 
@@ -120,7 +126,10 @@ describe('H1b: password flow', () => {
     await opener.open(plainFile('good.pdf', 3));
     const before = store.session;
 
-    await opener.open({ name: 'broken.pdf', read: async () => new TextEncoder().encode('not a pdf at all').buffer });
+    await opener.open({
+      name: 'broken.pdf',
+      read: async () => new TextEncoder().encode('not a pdf at all').buffer,
+    });
     expect(opener.getState()).toMatchObject({ status: 'error' });
     expect(store.session).toBe(before);
   });
@@ -129,7 +138,9 @@ describe('H1b: password flow', () => {
     const { store, opener } = setup();
     const logged: unknown[] = [];
     for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
-      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void logged.push(...args));
+      vi.spyOn(console, level).mockImplementation(
+        (...args: unknown[]) => void logged.push(...args)
+      );
     }
 
     await opener.open(protectedFile());

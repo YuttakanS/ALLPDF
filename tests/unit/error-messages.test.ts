@@ -25,11 +25,13 @@ function errorCodesInSource(): string[] {
   return [...union![1]!.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!);
 }
 
-const translator = (dict: Record<TranslationKey, string>) => (key: TranslationKey, params?: Record<string, string | number>) => {
-  let s = dict[key];
-  for (const [k, v] of Object.entries(params ?? {})) s = s.replace(`{${k}}`, String(v));
-  return s;
-};
+const translator =
+  (dict: Record<TranslationKey, string>) =>
+  (key: TranslationKey, params?: Record<string, string | number>) => {
+    let s = dict[key];
+    for (const [k, v] of Object.entries(params ?? {})) s = s.replace(`{${k}}`, String(v));
+    return s;
+  };
 const tTh = translator(th);
 const tEn = translator(en);
 
@@ -67,7 +69,9 @@ describe('H1b: error messages', () => {
 
   it('fills the sizes into the TooLarge message', () => {
     const err = new TooLargeError(300 * 1024 * 1024, 200 * 1024 * 1024);
-    expect(errorMessage(err, tEn)).toBe('The file is too large (300.0 MB). The maximum is 200.0 MB.');
+    expect(errorMessage(err, tEn)).toBe(
+      'The file is too large (300.0 MB). The maximum is 200.0 MB.'
+    );
     expect(errorMessage(err, tTh)).toContain('300.0');
     expect(errorMessage(err, tTh)).toContain('200.0');
   });

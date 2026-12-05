@@ -66,7 +66,9 @@ test.describe('Sub-task 1.4: Page Model & Operations', () => {
     // Active pages should now be 9
     await expect(toolbarPageInfo).toHaveText('/ 9');
     // Page index 0 should no longer be present in page containers
-    await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toHaveCount(
+      0
+    );
     // First visible page is now sourcePageIndex 1
     const newFirstPage = page.locator('[data-testid="page-container"][data-page-index="1"]');
     await expect(newFirstPage).toBeVisible();
@@ -99,12 +101,18 @@ test.describe('Sub-task 1.4: Page Model & Operations', () => {
     // The data-page-index of the first thumbnail's entry should now be 1
     // And the second thumbnail's entry should be 0
     const allThumbnails = page.locator('[data-testid="thumbnail-item"]');
-    await expect(allThumbnails.nth(1)).toHaveAttribute('data-page-id', await firstPage.getAttribute('data-page-id') || '');
+    await expect(allThumbnails.nth(1)).toHaveAttribute(
+      'data-page-id',
+      (await firstPage.getAttribute('data-page-id')) || ''
+    );
 
     // Move Up -> moves back to index 0
     const moveUpBtn = page.getByTestId('move-up-btn');
     await moveUpBtn.click();
-    await expect(allThumbnails.first()).toHaveAttribute('data-page-id', await firstPage.getAttribute('data-page-id') || '');
+    await expect(allThumbnails.first()).toHaveAttribute(
+      'data-page-id',
+      (await firstPage.getAttribute('data-page-id')) || ''
+    );
 
     // 4. Drag and Drop Reorder
     const sourceThumb = allThumbnails.first();
@@ -115,7 +123,10 @@ test.describe('Sub-task 1.4: Page Model & Operations', () => {
     // After dropping before page 3, order should be page 1, page 0, page 2
     // Undo drag reorder
     await undoBtn.click();
-    await expect(allThumbnails.first()).toHaveAttribute('data-page-id', await firstPage.getAttribute('data-page-id') || '');
+    await expect(allThumbnails.first()).toHaveAttribute(
+      'data-page-id',
+      (await firstPage.getAttribute('data-page-id')) || ''
+    );
 
     // 5. Multi-selection Delete
     // Click page 1

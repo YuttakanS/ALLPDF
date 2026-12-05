@@ -29,7 +29,14 @@ function pageImage(width: number, height: number): Uint8ClampedArray {
 }
 
 /** Copies the block at (sx, sy) over the block at (dx, dy): a tile drawn in the wrong place. */
-function misplaceTile(px: Uint8ClampedArray, width: number, sx: number, sy: number, dx: number, dy: number) {
+function misplaceTile(
+  px: Uint8ClampedArray,
+  width: number,
+  sx: number,
+  sy: number,
+  dx: number,
+  dy: number
+) {
   const out = new Uint8ClampedArray(px);
   for (let y = 0; y < DIFF_BLOCK; y++) {
     const from = ((sy + y) * width + sx) * 4;
