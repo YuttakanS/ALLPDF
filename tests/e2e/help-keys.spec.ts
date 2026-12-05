@@ -35,6 +35,9 @@ test.describe('H2a.1: Help dialog keys', () => {
     await openThreePages(page);
     const help = page.getByTestId('help-dialog');
     const count = page.getByTestId('page-count');
+    // H4: Delete works only with the focus in the pages or the thumbnails, so the
+    // focus is put there first; it comes back there when Help closes
+    await page.locator('[data-testid="page-container"][data-page-index="0"]').click();
     await page.keyboard.press('F1');
     await expect(help).toBeVisible();
     await page.keyboard.press('Delete');

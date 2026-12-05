@@ -13,6 +13,9 @@ import { Toolbar } from './Toolbar';
 import { ViewerViewport } from './ViewerViewport';
 import { Icon } from './icons';
 
+/** H4: Delete and Backspace remove pages only while the focus is in one of these */
+const PAGE_KEY_AREAS = '[data-testid="viewer-container"], [data-testid="thumbnail-sidebar"]';
+
 /**
  * Viewer shell. Phase 1H / H1a: all document and UI state lives in the session store
  * (`src/app/state/session-store.ts`); this component only lays out the toolbar,
@@ -96,6 +99,9 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
           store.fitWidth();
         }
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        // H4: only while the focus is in the pages or the thumbnails. With the focus
+        // on a toolbar button or anywhere else the key does not remove a page.
+        if (!(e.target instanceof Element) || !e.target.closest(PAGE_KEY_AREAS)) return;
         e.preventDefault();
         commands.deletePages();
       } else if (e.key === 'Escape') {

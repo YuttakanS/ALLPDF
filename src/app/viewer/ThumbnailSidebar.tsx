@@ -287,6 +287,8 @@ export const ThumbnailSidebar = memo(function ThumbnailSidebar({
   return (
     <aside
       data-testid="thumbnail-sidebar"
+      // H4: takes the focus on a click, so page keys (Delete) know the focus is here
+      tabIndex={-1}
       style={{
         width: '190px',
         height: '100%',

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   parsePageRanges,
   splitEveryNPages,
@@ -7,6 +7,7 @@ import {
 } from '../../engine/split/range-parser';
 import { useI18n } from '../i18n';
 import { Icon } from './icons';
+import { useModalDialog } from './use-modal-dialog';
 
 export interface SplitDialogProps {
   isOpen: boolean;
@@ -31,6 +32,9 @@ export const SplitDialog: React.FC<SplitDialogProps> = ({
   const [everyNInput, setEveryNInput] = useState<number>(2);
   const [selectedMode, setSelectedMode] = useState<'individual' | 'combined'>('individual');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  // H4: Escape closes, Tab stays inside, focus returns to where it was
+  useModalDialog(dialogRef, isOpen, onClose);
 
   // Compute live validation result based on active mode
   const validationResult = useMemo(() => {
@@ -85,6 +89,8 @@ export const SplitDialog: React.FC<SplitDialogProps> = ({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         data-testid="split-dialog"
         role="dialog"
         aria-modal="true"
@@ -96,6 +102,7 @@ export const SplitDialog: React.FC<SplitDialogProps> = ({
           width: '460px',
           maxWidth: '90vw',
           boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
+          outline: 'none',
           display: 'flex',
           flexDirection: 'column',
           gap: '16px',

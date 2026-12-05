@@ -117,6 +117,8 @@ export const ViewerViewport = memo(function ViewerViewport() {
     <main
       ref={setContainer}
       data-testid="viewer-container"
+      // H4: takes the focus on a click, so page keys (Delete) know the focus is here
+      tabIndex={0}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={() => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { useModalDialog } from './use-modal-dialog';
 
 export interface PasswordDialogProps {
   /** Name of the protected file, if known */
@@ -15,13 +16,6 @@ export interface PasswordDialogProps {
 }
 
 const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
-
-/** Controls that can take focus inside the dialog, in tab order */
-function focusableIn(root: HTMLElement): HTMLElement[] {
-  return Array.from(
-    root.querySelectorAll<HTMLElement>('input, button, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')
-  ).filter((el) => !(el as HTMLInputElement).disabled && el.getClientRects().length > 0);
-}
 
 /**
  * Phase 1H / H1b: asks for the password of a protected PDF. Loaded lazily (App uses
@@ -47,11 +41,6 @@ export const PasswordDialog: React.FC<PasswordDialogProps> = ({
   const [password, setPassword] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  // The focused control before the dialog opened. Read during the first render:
-  // autoFocus moves focus to the password field before any effect runs.
-  const [returnFocusTo] = useState(() =>
-    typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)
-  );
   const ids = useId();
   const titleId = `${ids}-title`;
   const descId = `${ids}-desc`;
@@ -65,41 +54,9 @@ export const PasswordDialog: React.FC<PasswordDialogProps> = ({
     else dialogRef.current?.focus();
   }, [checking, wrongPassword]);
 
-  // Give focus back when the dialog closes (if that control is still on the page)
-  useEffect(
-    () => () => {
-      if (returnFocusTo && returnFocusTo !== document.body && returnFocusTo.isConnected) {
-        returnFocusTo.focus();
-      }
-    },
-    [returnFocusTo]
-  );
-
-  // Escape cancels, also while focus is outside the dialog (e.g. during a check).
-  // Tab and Shift+Tab wrap around inside the dialog.
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCancel();
-        return;
-      }
-      const dialog = dialogRef.current;
-      if (e.key !== 'Tab' || !dialog) return;
-      const items = focusableIn(dialog);
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      let next: HTMLElement | null = null;
-      if (items.length === 0) next = dialog;
-      else if (e.shiftKey && at <= 0) next = items[items.length - 1] ?? null;
-      else if (!e.shiftKey && (at === -1 || at === items.length - 1)) next = items[0] ?? null;
-      if (next) {
-        e.preventDefault();
-        next.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onCancel]);
+  // Escape cancels, Tab stays inside, focus returns on close (shared with the other
+  // dialogs since H4)
+  useModalDialog(dialogRef, true, onCancel);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

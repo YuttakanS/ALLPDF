@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
 import { useI18n } from '../i18n';
 import { Icon } from './icons';
+import { useModalDialog } from './use-modal-dialog';
 
 export interface HelpDialogProps {
   isOpen: boolean;
@@ -10,14 +11,9 @@ export interface HelpDialogProps {
 export const HelpDialog: React.FC<HelpDialogProps> = ({ isOpen, onClose }) => {
   const { t } = useI18n();
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  // H4: Escape closes, Tab stays inside, focus returns to where it was
+  useModalDialog(dialogRef, isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -60,6 +56,8 @@ export const HelpDialog: React.FC<HelpDialogProps> = ({ isOpen, onClose }) => {
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         data-testid="help-dialog"
         role="dialog"
         aria-modal="true"
@@ -73,6 +71,7 @@ export const HelpDialog: React.FC<HelpDialogProps> = ({ isOpen, onClose }) => {
           maxHeight: '85vh',
           overflowY: 'auto',
           boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
+          outline: 'none',
           display: 'flex',
           flexDirection: 'column',
           gap: '16px',
