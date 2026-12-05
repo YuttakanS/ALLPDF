@@ -9,6 +9,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   MOBILE_MAX_WIDTH,
+  PAGE_GAP,
   ZOOM_STEP,
 } from '../viewer/constants';
 import { TileCache } from '../viewer/tile-cache';
@@ -17,6 +18,7 @@ import type { ToastItem } from '../viewer/ToastContainer';
 import {
   DEFAULT_SIZE,
   findLayoutAt,
+  findLayoutRange,
   selectActivePageIds,
   selectActivePages,
   selectPageLayouts,
@@ -127,6 +129,8 @@ export class SessionStore {
   private unsubscribeModel: (() => void) | null = null;
   private readonly toastTimers = new Set<ReturnType<typeof setTimeout>>();
   private scrollContainer: HTMLElement | null = null;
+  /** Scroll position asked for by the last zoom, until the viewport applies it */
+  private pendingScroll: { top: number; centerX: number } | null = null;
 
   // ---- external store contract -------------------------------------------
 
@@ -311,11 +315,43 @@ export class SessionStore {
     this.setState(patch);
   }
 
+  /**
+   * H2b.1 (Reviewer S5): zoom keeps the part of the document in view. The point at the
+   * top of the view stays at the same place of its page (fraction of the page and the
+   * gap after it), and the horizontal centre stays at the same fraction of the width.
+   * The new scrollTop goes into the state with the zoom, so the first render at the
+   * new zoom already shows the right pages; ViewerViewport moves the element to it
+   * (takePendingScroll) once the page list has its new size. Before, scrollTop stayed
+   * in CSS px while the pages grew, so zooming in from page 4 showed page 3.
+   */
   applyZoom(newZoom: number): void {
-    this.setState({
-      zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(newZoom * 100) / 100)),
-      generation: this.nextGeneration(),
-    });
+    const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(newZoom * 100) / 100));
+    const patch: Partial<ViewerState> = { zoom, generation: this.nextGeneration() };
+    const el = this.scrollContainer;
+    if (el && this.state.session && zoom !== this.state.zoom) {
+      const before = selectPageLayouts(this.state);
+      // Top of the view in page-list coordinates (the list starts below the padding)
+      const listTop = (el.firstElementChild as HTMLElement | null)?.offsetTop ?? 0;
+      const y = el.scrollTop - listTop;
+      const at = before[Math.min(findLayoutRange(before, y, y)[0], before.length - 1)];
+      const after = selectPageLayouts({ ...this.state, zoom });
+      const next = at ? after[at.index] : undefined;
+      if (at && next) {
+        const fraction = (y - at.top) / (at.height + PAGE_GAP);
+        const top = Math.max(0, next.top + fraction * (next.height + PAGE_GAP) + listTop);
+        const centerX = el.scrollWidth > 0 ? (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth : 0.5;
+        patch.scrollTop = top;
+        this.pendingScroll = { top, centerX };
+      }
+    }
+    this.setState(patch);
+  }
+
+  /** The scroll position the last zoom asked for, once (ViewerViewport applies it). */
+  takePendingScroll(): { top: number; centerX: number } | null {
+    const pending = this.pendingScroll;
+    this.pendingScroll = null;
+    return pending;
   }
 
   /**

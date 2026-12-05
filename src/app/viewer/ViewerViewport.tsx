@@ -1,8 +1,8 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { countRender } from '../state/render-counters';
-import { findLayoutRange, selectPageLayouts, selectTotalHeight } from '../state/selectors';
+import { findLayoutRange, selectMaxPageWidth, selectPageLayouts, selectTotalHeight } from '../state/selectors';
 import { useSessionSelector, useSessionStore } from '../state/session-store';
-import { VIEWPORT_MARGIN } from './constants';
+import { PAGE_GAP, VIEWPORT_MARGIN } from './constants';
 import { PageView } from './PageView';
 
 /**
@@ -21,6 +21,7 @@ export const ViewerViewport = memo(function ViewerViewport() {
   const viewportHeight = useSessionSelector((s) => s.viewportHeight);
   const pageLayouts = useSessionSelector(selectPageLayouts);
   const totalHeight = useSessionSelector(selectTotalHeight);
+  const maxPageWidth = useSessionSelector(selectMaxPageWidth);
   // Phase 1H / H2a: finished tiles no longer re-render the page list. Each PageView
   // draws its own tiles through the session's tile scheduler (ADR-002); bug c came
   // from the old per-tile re-render here.
@@ -34,6 +35,16 @@ export const ViewerViewport = memo(function ViewerViewport() {
     },
     [store]
   );
+
+  // H2b.1: after a zoom, move to the place the store kept (the page list has its new
+  // size here, before paint); the scroll event then reports it back to the store
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    const pending = store.takePendingScroll();
+    if (!el || !pending) return;
+    el.scrollTop = pending.top;
+    el.scrollLeft = Math.max(0, pending.centerX * el.scrollWidth - el.clientWidth / 2);
+  }, [store, zoom]);
 
   // Track viewport container dimensions with ResizeObserver
   useEffect(() => {
@@ -120,8 +131,17 @@ export const ViewerViewport = memo(function ViewerViewport() {
         touchAction: 'pan-x pan-y',
       }}
     >
-      {/* Full scroll height spacer */}
-      <div style={{ height: `${totalHeight}px`, position: 'relative', width: '100%' }}>
+      {/* Full scroll height spacer. H2b.1 (Reviewer S5): at least as wide as the widest
+          page plus a gap on each side, so a page wider than the viewer can be scrolled
+          to both edges; pages are centred in it (narrow ones stay centred in the view) */}
+      <div
+        style={{
+          height: `${totalHeight}px`,
+          position: 'relative',
+          width: '100%',
+          minWidth: `${Math.ceil(maxPageWidth) + 2 * PAGE_GAP}px`,
+        }}
+      >
         {visiblePages.map((layout) => (
           <div
             key={layout.entry.id}

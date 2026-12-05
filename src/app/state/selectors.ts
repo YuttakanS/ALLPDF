@@ -81,6 +81,13 @@ export function selectPageLayouts(state: ViewerState): PageLayout[] {
   return layoutsMemo(selectActivePages(state), state.pageSizes, state.zoom);
 }
 
+const maxWidthMemo = memo((layouts: PageLayout[]) => layouts.reduce((m, l) => Math.max(m, l.width), 0));
+
+/** H2b.1: width of the widest displayed page (CSS px); the page list is at least this wide. */
+export function selectMaxPageWidth(state: ViewerState): number {
+  return maxWidthMemo(selectPageLayouts(state));
+}
+
 export function selectTotalHeight(state: ViewerState): number {
   const layouts = selectPageLayouts(state);
   const last = layouts[layouts.length - 1];
