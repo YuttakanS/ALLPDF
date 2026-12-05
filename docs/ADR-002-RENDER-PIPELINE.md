@@ -397,7 +397,8 @@ Before = `3c48a05` (H2b) unless said otherwise.
 | Long tasks after load, 100 pages, CPU 6× | 104–113 ms (`a8822ea` 102–113) | none |
 | Renders per tile at open, Letter | 1.00 | 1.00 |
 | Renders per tile at open, A4 / A4 landscape / A5 (100 and 500 pages, DPR 1 and 2) | 1.08–1.44 / 1.06–1.33 / 1.10–1.43 | 1.00 / 1.00 / 1.00 |
-| First page complete | — | same within noise |
+| First page complete, A4, DPR 1: 100 / 500 / 2000 pages (median of 5) | 258 / 347 / 568 ms | 264 / 332 / 552 ms |
+| First page complete, A4, DPR 2: 100 / 500 pages (median of 5) | 341 / 383 ms | 310 / 360 ms |
 | Picture right after opening (A4, A4L, A5, mixed with `/Rotate`), exact vs MuPDF | `a8822ea`: 8 of 8 fail (24,811–118,951 px differ) | 8 of 8 equal |
 | Wheel at 400 % DPR 2, 60 down / 60 up: long tasks per direction | 10–11 / 7–8 (`a8822ea` 2–3 / 1) | 0 / 0 |
 | Same, DPR 1 and 100 / 250 / 300 % at DPR 2 | — | 0 / 0 |
@@ -414,5 +415,10 @@ Notes:
 - **Wheel at CPU 4×.** 69–77 long tasks per direction remain (each wheel step is a full
   frame of style, layout and paint at 4×); the longest task fell from about 0.5 s to
   0.15 s.
+- **First page complete** did not get slower although no tile is asked until the page
+  sizes have arrived: the sizes come in 8 ms slices, and the tiles asked at the default
+  size before (which the worker rendered first) are gone (`page-size-probe.mjs`).
+- **Rotation at 400 % DPR 2** (Reviewer N3): the placeholder draws each old strip onto
+  each new strip it may overlap; the cost of one turn was not measured. Measure in H3.
 - **Backing store** at a page border is a little higher (99.2 vs 89.6 MB) because strips
   cover 2 pad rows above and below the window; still far under 256 MB.

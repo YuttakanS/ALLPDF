@@ -332,14 +332,20 @@ export class SessionStore {
       const before = selectPageLayouts(this.state);
       // Top of the view in page-list coordinates (the list starts below the padding)
       const listTop = (el.firstElementChild as HTMLElement | null)?.offsetTop ?? 0;
-      const y = el.scrollTop - listTop;
+      // A zoom not yet applied to the element (two zooms before React commits) is the
+      // starting point, not the element's old position (Reviewer N2)
+      const y = (this.pendingScroll ? this.pendingScroll.top : el.scrollTop) - listTop;
       const at = before[Math.min(findLayoutRange(before, y, y)[0], before.length - 1)];
       const after = selectPageLayouts({ ...this.state, zoom });
       const next = at ? after[at.index] : undefined;
       if (at && next) {
         const fraction = (y - at.top) / (at.height + PAGE_GAP);
         const top = Math.max(0, next.top + fraction * (next.height + PAGE_GAP) + listTop);
-        const centerX = el.scrollWidth > 0 ? (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth : 0.5;
+        const centerX = this.pendingScroll
+          ? this.pendingScroll.centerX
+          : el.scrollWidth > 0
+            ? (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth
+            : 0.5;
         patch.scrollTop = top;
         this.pendingScroll = { top, centerX };
       }

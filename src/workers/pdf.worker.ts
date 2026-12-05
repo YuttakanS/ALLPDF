@@ -665,6 +665,10 @@ export function createWorkerDispatcher(post: ReplyPoster, options: WorkerDispatc
     try {
       post(reply, transfers);
     } catch (err) {
+      // A bitmap that was not handed over would stay allocated until GC (Reviewer N4)
+      for (const t of transfers ?? []) {
+        if (typeof ImageBitmap !== 'undefined' && t instanceof ImageBitmap) t.close();
+      }
       try {
         post({ id: reply.id, action: reply.action, success: false, error: serializeError(err) });
       } catch (again) {

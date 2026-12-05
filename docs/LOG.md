@@ -865,7 +865,8 @@ Commits:
 | `9356407` | (4, S4) page canvas as row strips |
 | `f0d984b` | (5, S5) wide pages scroll to both edges; zoom keeps the page in view |
 | `f136949` | (6) nits: worker queue survives a reply it cannot post; `DOC_PAGE_SIZE` removed; end-of-file newlines |
-| (this commit) | ADR-002 part 3, LOG, PLAN status |
+| `cbcb043` | ADR-002 part 3, LOG, PLAN status |
+| (this commit) | review follow-ups: A4 first-page numbers, 500-page render test, bitmap closed on a failed post, zoom anchor from a pending zoom |
 
 ### Criteria
 | Criterion | Result | Evidence |
@@ -873,7 +874,7 @@ Commits:
 | CI on `origin/phase-1h` passes | Pending | Checked after Headcode pushes |
 | `viewer.spec.ts` at CPU 4×, 5 runs in a row | Pass: 5/5 (also 5/5 at 6×) | `ALLPDF_CPU_THROTTLE=4 … --repeat-each 5`; long tasks after load before/after in ADR-002 part 3 |
 | Failure message lists every long task | Pass | `viewer.spec.ts`: `{startMs, durationMs}` per task |
-| Renders per tile ≤ 1.1 (Letter, A4, A4L, A5; 100 and 500 pages; DPR 1 and 2) | Pass: 1.00 everywhere | `page-size-probe.mjs`; e2e `page-sizes.metrics.spec.ts` (A4, A4L) fails on `3c48a05` (1.22 / 1.17 at DPR 1) |
+| Renders per tile ≤ 1.1 (Letter, A4, A4L, A5; 100 and 500 pages; DPR 1 and 2) | Pass: 1.00 everywhere | `page-size-probe.mjs`; e2e `page-sizes.metrics.spec.ts` (A4, A4L at 100 pages; A4 at 500 pages DPR 1) fails when the `sizeKnown` gate is removed (1.22 / 1.17 at DPR 1, 1.67 at 500 pages). On `3c48a05` as built it would report 1.00: that build counted the tile pixel size in the key, so the extra renders did not show |
 | Picture e2e fails on `a8822ea`, passes on HEAD | Pass | 8 of 8 fail on `a8822ea` (24,811–118,951 px differ), 0 px differ on HEAD |
 | Turned pages: per-block limit ≤ 3 and a test that catches one misplaced tile | **Deviation** | Exact comparison with MuPDF reference instead (block mean of a correct page reaches 10.3); unit test `image-diff.test.ts` shows the misplaced tile is caught. See ADR-002 part 3 |
 | Pictures still right after the canvas change (rotate, scroll, zoom, resize) | Pass | `rotation.metrics.spec.ts` (exact at 0/90/180/270), `canvas-window.metrics.spec.ts`, `page-sizes.metrics.spec.ts`, full e2e |

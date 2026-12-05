@@ -36,6 +36,14 @@ for (const dpr of [1, 2]) {
   });
 }
 
+// DPR 1 is where tiles asked at the default size show most (at DPR 2 the extra renders
+// of a page are spread over 2.8x more tiles: 1.08-1.16 before the fix, near the limit).
+// 500 pages: the sizes take longest to arrive (1.44 before the fix).
+test('A4 portrait, 500 pages, DPR 1: each tile is rendered about once on open, scroll and zoom', async ({ page }) => {
+  test.setTimeout(120_000);
+  await expectRendersOncePerTile(page, 500, { width: 595, height: 842 });
+});
+
 const PICTURE_DOCS = [
   { name: 'A4 portrait', pages: 2, make: () => createSyntheticPdf({ pageCount: 6, content: true, seed: 21, width: 595, height: 842 }) },
   { name: 'A4 landscape', pages: 2, make: () => createSyntheticPdf({ pageCount: 6, content: true, seed: 22, width: 842, height: 595 }) },
