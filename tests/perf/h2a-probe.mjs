@@ -79,7 +79,12 @@ async function collect(page) {
   const metrics = await page.evaluate(() => window.__ALLPDF_DEBUG__.metrics(true));
   const tile = Object.fromEntries(Object.entries(renders).filter(([k]) => k.startsWith('tile') || k.startsWith('sched')));
   const components = Object.fromEntries(Object.entries(renders).filter(([k]) => !k.startsWith('tile') && !k.startsWith('sched')));
-  return { tiles: tileStats(metrics), counters: tile, components };
+  // H2a scheduler counters and tiles still missing on mounted pages (after H2a only)
+  const sched = await page.evaluate(() => window.__ALLPDF_DEBUG__.tiles?.(true) ?? null);
+  const scheduler = sched
+    ? { ...sched.scheduler, missingTiles: sched.pages.reduce((n, p) => n + p.missing.length, 0) }
+    : null;
+  return { tiles: tileStats(metrics), counters: tile, components, scheduler };
 }
 
 /** Self time per trace event name and per JS function inside each long task of the main thread. */

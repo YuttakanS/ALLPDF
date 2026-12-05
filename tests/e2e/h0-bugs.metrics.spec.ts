@@ -1,12 +1,20 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 import {
+  chooseFileLikeBrowser,
+  fileChangeAt,
   getMetrics,
+  getTileDebug,
+  installLongTaskObserver,
+  longTasksBetween,
+  now,
   tileStats,
+  visiblePageIndices,
   waitForPageDrawn,
   waitForWorkerIdle,
   whiteSamplesInVisiblePart,
   zoomTo,
+  type TileStats,
 } from '../helpers/perf-probe';
 
 /**
@@ -84,7 +92,7 @@ test.describe('H0 bug confirmation (expected failures)', () => {
   });
 
   test('c) each visible tile is rendered at most ~once on a static view [H2]', async ({ page }) => {
-    test.fail(MARK, 'H0 confirmed bug c: tiles re-requested on every tile completion (PageView.tsx:134, PdfViewer.tsx:960)');
+    // H2a: fixed by the tile scheduler (ADR-002); the expected-failure marker is removed
     await page.goto('/');
     await openViaInput(page, createSyntheticPdf({ pageCount: 100, content: true }), 'c.pdf');
     await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toBeVisible({
@@ -176,5 +184,88 @@ test.describe('H0 bug confirmation (expected failures)', () => {
     const after = await getMetrics(page);
     test.info().annotations.push({ type: 'activeDocCount', description: String(after.activeDocCount) });
     expect(after.activeDocCount).toBe(1);
+  });
+});
+
+/** H2a: every tile in each mounted page's viewport window is drawn at `zoom`, and no visible part is white. */
+async function expectSharpAt(page: Page, zoom: number) {
+  const debug = await getTileDebug(page);
+  expect(debug.pages.length).toBeGreaterThan(0);
+  for (const p of debug.pages) {
+    expect({ pageIndex: p.pageIndex, zoom: p.zoom }).toEqual({ pageIndex: p.pageIndex, zoom });
+    expect({ pageIndex: p.pageIndex, missing: p.missing }).toEqual({ pageIndex: p.pageIndex, missing: [] });
+  }
+  const visible = await visiblePageIndices(page);
+  expect(visible.length).toBeGreaterThan(0);
+  for (const index of visible) {
+    const s = await whiteSamplesInVisiblePart(page, index, 0);
+    expect({ index, ...s }).toMatchObject({ index, white: 0 });
+  }
+}
+
+test.describe('H2a render pipeline', () => {
+  for (const dpr of [1, 2]) {
+    test.describe(`DPR ${dpr}`, () => {
+      test.use({ deviceScaleFactor: dpr });
+
+      test('each tile is rendered about once, never more than twice, and is sharp after scroll and zoom', async ({
+        page,
+      }) => {
+        test.setTimeout(240_000);
+        await page.goto('/');
+        await openViaInput(page, createSyntheticPdf({ pageCount: 100, content: true, seed: 7 }), 'h2a.pdf');
+        await waitForPageDrawn(page, 0, 30_000);
+        expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
+        const phases: Record<string, TileStats> = {};
+        phases.open = tileStats(await getMetrics(page, true));
+        await expectSharpAt(page, 1);
+
+        // Jump through the first half of the document, then stop
+        const container = page.getByTestId('viewer-container');
+        for (let i = 1; i <= 10; i++) {
+          await container.evaluate((el, f) => {
+            el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
+          }, i / 20);
+          await page.waitForTimeout(80);
+        }
+        expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
+        phases.scroll = tileStats(await getMetrics(page, true));
+        await expectSharpAt(page, 1);
+
+        // Zoom in step by step to 250 %, then stop
+        await zoomTo(page, 250);
+        await expect(page.getByTestId('zoom-display')).toHaveText('250%');
+        expect((await waitForWorkerIdle(page, 120_000)).idle).toBe(true);
+        phases.zoom = tileStats(await getMetrics(page, true));
+        await expectSharpAt(page, 2.5);
+
+        test.info().annotations.push({ type: 'tile-stats', description: JSON.stringify(phases) });
+        for (const [phase, stats] of Object.entries(phases)) {
+          expect(stats.uniqueTiles, phase).toBeGreaterThan(0);
+          expect(stats.rendersPerTile, phase).toBeLessThanOrEqual(1.1);
+          expect(stats.maxRendersOneTile, phase).toBeLessThanOrEqual(2);
+        }
+      });
+    });
+  }
+
+  test('g) opening a 500-page file: no long task over 50 ms [H2]', async ({ page }) => {
+    // The file is handed over like a browser does after the user picks it. With
+    // Playwright's setInputFiles the change event's task also decodes the whole file
+    // inside the page (~100 ms for this file): harness cost, measured in ADR-002.
+    test.setTimeout(240_000);
+    await installLongTaskObserver(page);
+    await page.goto('/');
+    await expect(page.getByTestId('file-input')).toBeAttached();
+    await chooseFileLikeBrowser(page, createSyntheticPdf({ pageCount: 500, content: true, label: 'G500' }), 'g500.pdf');
+    await expect(toolbarPageCount(page)).toHaveText('/ 500', { timeout: 60_000 });
+    await waitForPageDrawn(page, 0, 60_000);
+    expect((await waitForWorkerIdle(page, 120_000)).idle).toBe(true);
+    const t0 = await fileChangeAt(page);
+    expect(t0).not.toBeNull();
+    const tasks = await longTasksBetween(page, t0!, await now(page));
+    const durations = tasks.map((t) => Math.round(t.duration));
+    test.info().annotations.push({ type: 'long-tasks-ms', description: JSON.stringify(durations) });
+    expect(durations).toEqual([]);
   });
 });

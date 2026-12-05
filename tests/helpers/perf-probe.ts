@@ -15,6 +15,7 @@ type ProbeWindow = Window & {
   __ALLPDF_DEBUG__?: {
     metrics: (reset?: boolean) => Promise<ClientMetricsSnapshot>;
     renders?: (reset?: boolean) => Record<string, number>;
+    tiles?: (reset?: boolean) => TileDebugSnapshot;
   };
   __h0LongTasks?: LongTaskEntry[];
   __h0FileChangeAt?: number;
@@ -242,4 +243,59 @@ export async function waitForPageDrawn(
 
 export async function fileChangeAt(page: Page): Promise<number | null> {
   return page.evaluate(() => (window as ProbeWindow).__h0FileChangeAt ?? null);
+}
+
+/** H2a: `window.__ALLPDF_DEBUG__.tiles()` of the metrics build */
+export interface TileDebugSnapshot {
+  scheduler: Record<string, number> | null;
+  pages: Array<{ pageIndex: number; zoom: number; dpr: number; wanted: number; missing: string[] }>;
+}
+
+export async function getTileDebug(page: Page, reset = false): Promise<TileDebugSnapshot> {
+  return page.evaluate((r) => {
+    const hook = (window as ProbeWindow).__ALLPDF_DEBUG__?.tiles;
+    if (!hook) throw new Error('window.__ALLPDF_DEBUG__.tiles missing: not an H2a metrics build');
+    return hook(r);
+  }, reset);
+}
+
+/** Source page indices of the page containers that overlap the visible viewer area. */
+export async function visiblePageIndices(page: Page): Promise<number[]> {
+  return page.evaluate(() => {
+    const c = (document.querySelector('[data-testid="viewer-container"]') as HTMLElement).getBoundingClientRect();
+    return Array.from(document.querySelectorAll<HTMLElement>('[data-testid="page-container"]'))
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > c.top && r.top < c.bottom;
+      })
+      .map((el) => Number(el.dataset.pageIndex));
+  });
+}
+
+/**
+ * Hands `bytes` to the file input the way a browser does after the user picked a file:
+ * the File is built in the page first (in its own tasks), then set on the input and the
+ * change event fires. Playwright's setInputFiles instead builds the File inside the
+ * change event's task, which adds ~100 ms of harness work to that task (ADR-002).
+ */
+export async function chooseFileLikeBrowser(page: Page, bytes: ArrayBuffer | Uint8Array, name: string): Promise<void> {
+  await page.evaluate(
+    ([b64, fileName]) => {
+      const bin = atob(b64 as string);
+      const data = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+      (window as unknown as { __h2aFile: File }).__h2aFile = new File([data], fileName as string, {
+        type: 'application/pdf',
+      });
+    },
+    [Buffer.from(bytes as ArrayBuffer).toString('base64'), name] as const
+  );
+  await page.waitForTimeout(300); // let any GC or task of the File building finish first
+  await page.evaluate(() => {
+    const input = document.querySelector('[data-testid="file-input"]') as HTMLInputElement;
+    const dt = new DataTransfer();
+    dt.items.add((window as unknown as { __h2aFile: File }).__h2aFile);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 }

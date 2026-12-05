@@ -1,56 +1,70 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import type { PdfDocument } from '../../engine';
 import type { PageEntry } from '../../engine/page-model';
 import type { PageSize } from '../../shared/protocol';
-import { countRender } from '../state/render-counters';
 import { TILE_SIZE } from './constants';
-import type { TileCache } from './tile-cache';
-
-/**
- * Phase 1H / H2a (measurement): why tiles are requested more than once. Metrics build
- * only; read with `window.__ALLPDF_DEBUG__.renders()` (names start with `tile.`).
- * - `tile.effect:<deps>`: a run of the tile effect and the dependencies that changed
- * - `tile.request`: a renderTile request, and its kind:
- *   `:inFlight` the same tile is already being rendered for an earlier effect run,
- *   `:afterDiscard` an earlier result for it was thrown away, `:afterEvict` it was
- *   cached and evicted, `:first` never requested before
- * - `tile.result:<what>`: what happened to a finished tile
- */
-const tileProbe = __ALLPDF_METRICS__
-  ? { inFlight: new Map<string, number>(), discarded: new Set<string>(), cached: new Set<string>() }
-  : null;
+import { tileDebugPages, tileKey, type TileScheduler, type TileTicket } from './tile-scheduler';
 
 export interface PageViewProps {
   doc: PdfDocument;
+  /** Session the page belongs to (part of every tile key) */
+  sessionId: number;
   pageEntry: PageEntry;
   pageSize: PageSize;
   scale: number;
   dpr: number;
   generation: number;
-  tileCache: TileCache;
+  scheduler: TileScheduler;
+  /** Viewport window (CSS px of the page list, margin included) that gets tiles */
   viewportTop: number;
   viewportBottom: number;
   pageTop: number;
-  onTileRendered?: () => void;
 }
 
+/** What one page canvas shows and which tiles it waits for; lives as long as the component. */
+interface CanvasTiles {
+  /** Session, document, page, rotation, zoom and DPR of the tiles on the canvas */
+  prefix: string;
+  width: number;
+  height: number;
+  /** Tiles drawn on the canvas since it was last cleared */
+  drawn: Set<string>;
+  /** Tiles asked for and not drawn yet */
+  tickets: Map<string, TileTicket>;
+  /** Tiles inside the viewport window at the last effect run (reused, not reallocated) */
+  wanted: Set<string>;
+}
+
+/**
+ * One page of the viewer: a canvas filled with tiles from the session's tile
+ * scheduler (Phase 1H / H2a, ADR-002).
+ *
+ * The canvas keeps its pixels between renders. An effect run (scroll, zoom, a new
+ * tile elsewhere) only draws tiles that are cached and not drawn yet, asks the
+ * scheduler once for each missing tile in the viewport window, and cancels the
+ * requests of tiles that left the window. A re-render never requests a tile twice.
+ * The canvas is cleared when its size changes (zoom, DPR); a result for an older
+ * zoom has another key and is never drawn here.
+ */
 export const PageView: React.FC<PageViewProps> = ({
   doc,
+  sessionId,
   pageEntry,
   pageSize,
   scale,
   dpr,
   generation,
-  tileCache,
+  scheduler,
   viewportTop,
   viewportBottom,
   pageTop,
-  onTileRendered,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const probeDeps = useRef<Record<string, unknown> | null>(null);
+  const tilesRef = useRef<CanvasTiles | null>(null);
 
-  const isRotatedQuarter = pageEntry.rotationDelta === 90 || pageEntry.rotationDelta === 270;
+  const rotation = pageEntry.rotationDelta;
+  const pageIndex = pageEntry.sourcePageIndex;
+  const isRotatedQuarter = rotation === 90 || rotation === 270;
   const baseW = Math.round(pageSize.width * scale);
   const baseH = Math.round(pageSize.height * scale);
 
@@ -60,148 +74,148 @@ export const PageView: React.FC<PageViewProps> = ({
   const canvasW = Math.round(baseW * dpr);
   const canvasH = Math.round(baseH * dpr);
 
-  useEffect(() => {
+  // Layout effect: a resized canvas is blank; fill and redraw cached tiles before paint
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
 
-    let isSubscribed = true;
-    const effectiveScale = scale * dpr;
-
-    if (__ALLPDF_METRICS__) {
-      const deps: Record<string, unknown> = {
-        doc,
-        page: pageEntry.sourcePageIndex,
-        canvasW,
-        canvasH,
-        scale,
-        dpr,
-        generation,
-        tileCache,
-        viewportTop,
-        viewportBottom,
-        pageTop,
-        onTileRendered,
-      };
-      const prev = probeDeps.current;
-      const changed = prev ? Object.keys(deps).filter((k) => !Object.is(prev[k], deps[k])) : ['mount'];
-      countRender(`tile.effect:${changed.join('+') || 'none'}`);
-      probeDeps.current = deps;
+    const st = (tilesRef.current ??= {
+      prefix: '',
+      width: -1,
+      height: -1,
+      drawn: new Set(),
+      tickets: new Map(),
+      wanted: new Set(),
+    });
+    const prefix = `${sessionId}|${doc.docId}|${pageIndex}|${rotation}|${scale}|${dpr}`;
+    if (st.prefix !== prefix || st.width !== canvasW || st.height !== canvasH) {
+      // Tiles of the old zoom/rotation are not wanted any more
+      for (const ticket of st.tickets.values()) ticket.cancel();
+      st.tickets.clear();
+      st.drawn.clear();
+      if (st.width !== canvasW || st.height !== canvasH) {
+        // A resized canvas is blank (black with alpha: false): start from white.
+        // Same size (rotation only): keep the pixels until the new tiles cover them.
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvasW, canvasH);
+      }
+      st.prefix = prefix;
+      st.width = canvasW;
+      st.height = canvasH;
     }
 
-    // Fill white background initially
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvasW, canvasH);
-
+    const effectiveScale = scale * dpr;
     const cols = Math.ceil(canvasW / TILE_SIZE);
     const rows = Math.ceil(canvasH / TILE_SIZE);
+    // Rows that overlap the viewport window (CSS px -> canvas px)
+    const firstRow = Math.max(0, Math.floor(((viewportTop - pageTop) * dpr) / TILE_SIZE));
+    const lastRow = Math.min(rows - 1, Math.floor(((viewportBottom - pageTop) * dpr) / TILE_SIZE));
 
-    for (let r = 0; r < rows; r++) {
+    const wanted = st.wanted;
+    wanted.clear();
+    for (let r = firstRow; r <= lastRow; r++) {
       for (let c = 0; c < cols; c++) {
+        const key = tileKey({ sessionId, docId: doc.docId, pageIndex, rotation, zoom: scale, dpr, col: c, row: r });
+        wanted.add(key);
+        if (st.drawn.has(key) || st.tickets.has(key)) continue;
+
         const destX = c * TILE_SIZE;
         const destY = r * TILE_SIZE;
-        const curTileW = Math.min(TILE_SIZE, canvasW - destX);
-        const curTileH = Math.min(TILE_SIZE, canvasH - destY);
+        const tileW = Math.min(TILE_SIZE, canvasW - destX);
+        const tileH = Math.min(TILE_SIZE, canvasH - destY);
 
-        // Convert tile viewport bounds to container CSS space
-        const tileTopCss = pageTop + destY / dpr;
-        const tileBottomCss = pageTop + (destY + curTileH) / dpr;
-
-        // Skip tiles outside the active viewport window
-        if (tileBottomCss < viewportTop || tileTopCss > viewportBottom) {
+        const cached = scheduler.cached(key);
+        if (cached) {
+          ctx.drawImage(cached, destX, destY, tileW, tileH);
+          st.drawn.add(key);
           continue;
         }
-
-        const cacheKey = `${doc.docId}_p${pageEntry.sourcePageIndex}_c${c}_r${r}_s${effectiveScale.toFixed(2)}`;
-        const cached = tileCache.get(cacheKey);
-
-        if (cached) {
-          if (__ALLPDF_METRICS__) countRender('tile.draw:cached');
-          ctx.drawImage(cached, destX, destY, curTileW, curTileH);
-        } else {
-          // Convert tile pixel origin to document point coordinates
-          const tileX = destX / effectiveScale;
-          const tileY = destY / effectiveScale;
-
-          if (__ALLPDF_METRICS__ && tileProbe) {
-            const inFlight = tileProbe.inFlight.get(cacheKey) ?? 0;
-            countRender('tile.request');
-            countRender(
-              inFlight > 0
-                ? 'tile.request:inFlight'
-                : tileProbe.discarded.has(cacheKey)
-                  ? 'tile.request:afterDiscard'
-                  : tileProbe.cached.has(cacheKey)
-                    ? 'tile.request:afterEvict'
-                    : 'tile.request:first'
-            );
-            tileProbe.inFlight.set(cacheKey, inFlight + 1);
+        const ticket: TileTicket = scheduler.request(
+          {
+            key,
+            render: () =>
+              doc.renderTile({
+                pageIndex,
+                // Tile pixel origin in document points
+                tileX: destX / effectiveScale,
+                tileY: destY / effectiveScale,
+                tileW,
+                tileH,
+                scale: effectiveScale,
+                generation,
+              }),
+          },
+          {
+            onTile: (bitmap) => {
+              if (st.tickets.get(key) !== ticket) return;
+              st.tickets.delete(key);
+              ctx.drawImage(bitmap, destX, destY, tileW, tileH);
+              st.drawn.add(key);
+            },
+            onError: () => {
+              if (st.tickets.get(key) === ticket) st.tickets.delete(key);
+            },
           }
-
-          doc
-            .renderTile({
-              pageIndex: pageEntry.sourcePageIndex,
-              tileX,
-              tileY,
-              tileW: curTileW,
-              tileH: curTileH,
-              scale: effectiveScale,
-              generation,
-            })
-            .then((res) => {
-              if (__ALLPDF_METRICS__ && tileProbe) {
-                tileProbe.inFlight.set(cacheKey, (tileProbe.inFlight.get(cacheKey) ?? 1) - 1);
-                const outcome = !isSubscribed
-                  ? 'discardedUnsubscribed'
-                  : res.generation !== generation
-                    ? 'discardedGeneration'
-                    : 'drawn';
-                countRender(`tile.result:${outcome}`);
-                if (outcome === 'drawn') {
-                  tileProbe.cached.add(cacheKey);
-                  tileProbe.discarded.delete(cacheKey);
-                } else if (!tileCache.has(cacheKey)) {
-                  tileProbe.discarded.add(cacheKey);
-                }
-              }
-              if (!isSubscribed || res.generation !== generation) {
-                if (res.bitmap) res.bitmap.close();
-                return;
-              }
-
-              if (res.bitmap) {
-                tileCache.set(cacheKey, res.bitmap);
-                ctx.drawImage(res.bitmap, destX, destY, curTileW, curTileH);
-                onTileRendered?.();
-              }
-            })
-            .catch(() => {
-              // Ignore aborted renders
-              if (__ALLPDF_METRICS__) countRender('tile.result:error');
-            });
-        }
+        );
+        st.tickets.set(key, ticket);
       }
     }
 
-    return () => {
-      isSubscribed = false;
-    };
+    // Tiles that left the viewport window: cancel (a queued one never reaches the worker)
+    for (const [key, ticket] of st.tickets) {
+      if (!wanted.has(key)) {
+        ticket.cancel();
+        st.tickets.delete(key);
+      }
+    }
   }, [
     doc,
-    pageEntry.sourcePageIndex,
+    sessionId,
+    pageIndex,
+    rotation,
     canvasW,
     canvasH,
     scale,
     dpr,
     generation,
-    tileCache,
+    scheduler,
     viewportTop,
     viewportBottom,
     pageTop,
-    onTileRendered,
   ]);
+
+  // Unmount (page scrolled out of the window, or the session ended): cancel its requests
+  useEffect(
+    () => () => {
+      const st = tilesRef.current;
+      if (!st) return;
+      for (const ticket of st.tickets.values()) ticket.cancel();
+      st.tickets.clear();
+    },
+    []
+  );
+
+  // Metrics build: which wanted tiles are not drawn yet (e2e "every visible tile is sharp")
+  useEffect(() => {
+    if (!__ALLPDF_METRICS__ || !tileDebugPages) return;
+    const id = {};
+    tileDebugPages.set(id, () => {
+      const st = tilesRef.current;
+      const wanted = st ? Array.from(st.wanted) : [];
+      return {
+        pageIndex,
+        zoom: scale,
+        dpr,
+        wanted: wanted.length,
+        missing: st ? wanted.filter((k) => !st.drawn.has(k)) : [],
+      };
+    });
+    return () => {
+      tileDebugPages?.delete(id);
+    };
+  }, [pageIndex, scale, dpr]);
 
   return (
     <div

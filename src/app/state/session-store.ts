@@ -12,6 +12,7 @@ import {
   ZOOM_STEP,
 } from '../viewer/constants';
 import { TileCache } from '../viewer/tile-cache';
+import { TileScheduler } from '../viewer/tile-scheduler';
 import type { ToastItem } from '../viewer/ToastContainer';
 import {
   findLayoutAt,
@@ -47,6 +48,8 @@ export interface Session {
   readonly primaryDoc: PdfDocument;
   readonly pageModel: PageListModel;
   readonly tileCache: TileCache;
+  /** Phase 1H / H2a: the only way pages ask for tiles (one request per tile key) */
+  readonly tileScheduler: TileScheduler;
   /** Thumbnail bitmaps keyed by `${docId}_thumb_${pageIndex}`. */
   readonly thumbnailCache: Map<string, ImageBitmap>;
 }
@@ -165,11 +168,17 @@ export class SessionStore {
 
     const pageModel =
       options.initialPageModel ?? PageListModel.fromDocument(doc.docId, doc.pageCount);
+    const tileCache = new TileCache(TILE_CACHE_BYTES);
     const session: Session = {
       id: this.nextSessionId++,
       primaryDoc: doc,
       pageModel,
-      tileCache: new TileCache(TILE_CACHE_BYTES),
+      tileCache,
+      tileScheduler: new TileScheduler(tileCache, {
+        onTileRendered: () => {
+          if (this.state.session === session) this.incrementTileRenderCount();
+        },
+      }),
       thumbnailCache: new Map(),
     };
 
@@ -218,6 +227,8 @@ export class SessionStore {
     for (const timer of this.toastTimers) clearTimeout(timer);
     this.toastTimers.clear();
 
+    // Queued tiles are dropped; tiles still at the worker are closed when they arrive
+    session.tileScheduler.dispose();
     session.tileCache.clear();
     for (const bitmap of session.thumbnailCache.values()) bitmap.close();
     session.thumbnailCache.clear();

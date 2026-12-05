@@ -112,6 +112,7 @@ export class TileScheduler {
   ) {
     this.maxInFlight = Math.max(1, options.maxInFlight ?? DEFAULT_MAX_IN_FLIGHT);
     this.onTileRendered = options.onTileRendered;
+    if (__ALLPDF_METRICS__) noteDebugScheduler(this);
   }
 
   /** Requests waiting here plus requests at the worker */
@@ -225,4 +226,43 @@ export class TileScheduler {
     if (!stored) bitmap.close();
     this.pump();
   }
+}
+
+// ---------------------------------------------------------------------------
+// Dev/test instrumentation (metrics build only): `window.__ALLPDF_DEBUG__.tiles()`
+// returns the latest session's scheduler counters and, for every mounted page,
+// the tiles in its viewport window that are not drawn yet at its current zoom.
+// ---------------------------------------------------------------------------
+
+export interface PageTileDebug {
+  pageIndex: number;
+  zoom: number;
+  dpr: number;
+  /** Tiles in the page's viewport window */
+  wanted: number;
+  /** Keys of wanted tiles not drawn on the canvas */
+  missing: string[];
+}
+
+export const tileDebugPages: Map<object, () => PageTileDebug> | null = __ALLPDF_METRICS__ ? new Map() : null;
+
+let debugScheduler: TileScheduler | null = null;
+
+function noteDebugScheduler(s: TileScheduler): void {
+  debugScheduler = s;
+}
+
+if (__ALLPDF_METRICS__ && typeof window !== 'undefined') {
+  const w = window as unknown as { __ALLPDF_DEBUG__?: Record<string, unknown> };
+  w.__ALLPDF_DEBUG__ = Object.assign(w.__ALLPDF_DEBUG__ ?? {}, {
+    tiles: (reset?: boolean) => {
+      const s = debugScheduler;
+      const snapshot = {
+        scheduler: s ? { ...s.stats, pending: s.pending, inFlight: s.sentAndUnfinished } : null,
+        pages: Array.from(tileDebugPages?.values() ?? [], (f) => f()),
+      };
+      if (reset && s) for (const k of Object.keys(s.stats) as Array<keyof TileSchedulerStats>) s.stats[k] = 0;
+      return snapshot;
+    },
+  });
 }
