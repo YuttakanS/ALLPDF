@@ -551,7 +551,7 @@ flowchart LR
 | H2b.1 ข้อพบของ H2b และ CI ที่ล้มที่ 3c48a05 | ผ่าน review (ไม่มี Critical; S1 ตัวเลขหน้าแรกครบเติมแล้ว, N1/N2/N4/N5 แก้แล้ว, N3 ย้ายไป H3; ยอมรับการเบี่ยงของ S3) — push ถึง 9e2f598+; CI บน origin/phase-1h ผ่านที่ ba31ff7 (run 47514932355) |
 | H3 หน่วยความจำและวงจรชีวิต | เสร็จ (da4a999..b4b4bad; review รอบ 1 ไม่มี blocker แก้ข้อพบใน b07dbca, 0c4f189); แก้ข้อ N3 ของ H2b.1 แล้ว (หมุนหน้าที่ 400% DPR 2 ไม่มี long task); แก้บันทึกของ H2b.1: ที่ CPU 6× `viewer.spec.ts` ไม่ผ่านสม่ำเสมอ (51–57 ms) ที่ 4× ผ่าน |
 | H4 ข้อผิดพลาดและ UX | เสร็จ (0ff2246..df5be75; review รอบ 1 ไม่มี blocker แก้ข้อพบใน 0c4f189) |
-| H5 PWA, offline, ความปลอดภัยพื้นฐาน | Builder ทำครบ (50509dc..53743f5 + docs) — รอ review พร้อม H6 + H7 |
-| H6 (+R7a) + H7 | Builder ทำครบ (1c712d3..73772db + docs) — รอ review พร้อม H5 |
+| H5 PWA, offline, ความปลอดภัยพื้นฐาน | ผ่าน review รอบ 1 (ไม่มี blocker; แก้ Should-fix แล้ว f0fdfe2, 3f114e9) |
+| H6 (+R7a) + H7 | ผ่าน review รอบ 1 (ไม่มี blocker; แก้ Should-fix แล้ว e5bda20, 0eb4ed9) — ค้างการตัดสินใจของเจ้าของ: license ของ corpus, ไฟล์ Tahoma ใน history |
 
 ลำดับหลังจบ 1H: Phase 1.5 เป็นสายหลัก คู่ขนานกับ R1 → R7b → R7c → R7d

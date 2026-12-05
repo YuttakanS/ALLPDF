@@ -17,9 +17,9 @@
 - [x] H2 Render pipeline (H2a, H2b, H2b.1; `docs/ADR-002-RENDER-PIPELINE.md`)
 - [x] H3 Memory and lifecycle
 - [x] H4 Errors and UX
-- [ ] H5 PWA, offline and basic security — built, in review
-- [ ] H6 Documents and leftover code — built, in review
-- [ ] H7 Thai test corpus — built, in review
+- [x] H5 PWA, offline and basic security
+- [x] H6 Documents and leftover code
+- [x] H7 Thai test corpus
 
 ## Phase 1.5: Thai Text Foundation
 - [ ] HarfBuzz WASM shaping integration

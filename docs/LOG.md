@@ -1184,8 +1184,45 @@ Commit `73772db`.
 - **PUA file**: the PUA code points are in the ToUnicode map only; the glyphs drawn are the normal ones. An old font would also draw the shifted glyph variants.
 - **Scanned file**: a clean rendering, not a real scan (no skew, noise or paper).
 - **Protected file**: RC4 128 bit, chosen because it has no random part. MuPDF writes a random second document identifier on every save; the script overwrites it in the saved bytes with a fixed value of the same length.
-- **Not embedded file**: its glyph ids are Sarabun's, so a viewer that substitutes another font may draw other glyphs. The ToUnicode map is right.
+- **Not embedded file**: see review round 1 below; it is a simple TrueType font with TIS-620 codes since `e5bda20`. What is drawn depends on the viewer's own Thai font.
 - No file with a font subset whose ToUnicode is damaged at the stream level (truncated, bad syntax); "wrong" here means well-formed and false.
 
 ### Dependencies Added
 - No package. Asset: `test-corpus/fonts/Sarabun-Regular.ttf` (90 kB, SIL Open Font License 1.1, from `github.com/google/fonts`, `ofl/sarabun`), with `OFL.txt`. Used by the corpus script only; not shipped in the app.
+
+## H5 + H6 + H7: review round 1 (`branch: phase-1h`)
+
+Independent reviewer (a separate agent, read only) on `f15bd60..a6e0e63`. It ran `pnpm check`, `pnpm build`, all e2e (90 / 90) and the corpus script; it opened all 12 corpus files with MuPDF and pdf.js, and reproduced the format commit `1caa72f` from its parent with prettier alone. **No blocker.**
+
+### Should-fix: fixed
+| Finding | Fix | Commit |
+|---|---|---|
+| The PUA table had YO YING and THO THAN the wrong way round (U+0E0D gave U+F700). A normaliser tuned to the corpus would have swapped the two letters in real documents. The test built its reverse map from the same table, so it could not see it | Now U+0E0D -> U+F70F, U+0E10 -> U+F700 (Windows Thai fonts, HarfBuzz `hb-ot-shaper-thai.cc`). Table written with escapes. The test has its own table of the 16 pairs | `e5bda20` |
+| `thai-not-embedded.pdf` was an Identity-H font without a font program: no substitute font can draw it, and real files are not like that | A simple TrueType font, TIS-620 codes, `/Encoding` with `/Differences` naming each Thai glyph, widths, descriptor, ToUnicode. 4 kB | `e5bda20` |
+| The license fields declared CC0, which only the owner can decide; the scanned file said "no third-party content" though it shows glyphs of Sarabun | The files are "covered by the repository's license"; the scanned file names Sarabun (OFL). A test refuses "CC0" and "public domain" | `e5bda20` |
+| `keepWasmCached` deleted every other entry of the `allpdf-wasm` cache; a second WebAssembly module (Phase 1.5) would have lost its offline copy at every start of the PDF worker | Only earlier versions of the same file (same name without the content hash) are removed. Test first | `f0fdfe2` |
+| `worker-protocol.contract.md` said `closed` is false for an id that was not open; the worker always answers true | Sentence corrected | `0eb4ed9` |
+
+### Nits: fixed
+- The demo button's label was still in `th.ts` / `en.ts` and shipped: now a literal in `src/dev/DevTools.tsx`; `prod-bundle.spec.ts` looks for it (failed before) (`3f114e9`).
+- The manifest lists ZapfDingbats for the form. The font check scans every object of every file, not the fonts of the first three pages, and compares the manifest's font list with the file.
+- pdf.js opens all 12 files in `corpus.test.ts` and must read the same first-page text as MuPDF (for the file without ToUnicode: must not read the text).
+- `engines.node` is 22.18 (the corpus script runs as TypeScript). `REVIEW.md` removed from `.prettierignore`.
+
+### Not fixed, recorded
+- **Offline after an update that changes the WASM.** The WASM file name carries a content hash, so a wrong binary is never served. But when a new version with a new MuPDF is deployed and the user visits online *without opening a PDF* and then goes offline, the new code asks for a WASM that was never fetched: opening a PDF fails until the next online use. Fetching 10.4 MB at every update for users who may not open a file was the trade-off chosen in H5; it stands. To revisit when the engine version changes for the first time.
+- **`contracts.test.ts` checks names, not meaning.** It covers type names, field names and optionality, the action list, error codes and the members of `PdfDocument`. Prose, field types, method signatures and defaults can drift without the test failing (the DOC_CLOSE sentence above was such a case). Types not reachable from `WorkerActionMap` are not required to be listed.
+- `csp.spec.ts` listens for `securitypolicyviolation` on the document only; a violation inside a worker would show as a broken feature or a console message. Whether Playwright's request listener sees the service worker's own fetches was not confirmed.
+- `offline.spec.ts` proves a reload in the same browser context with the server stopped; not a browser restart, not an update between two builds. The reviewer did not re-run its two mutation checks.
+- `.gitattributes` does not rewrite an existing working copy: a Windows clone made before `11ff3e6` needs a fresh checkout of its `.ts` files to pass `prettier --check`.
+- The corpus bytes depend on the MuPDF version in `pnpm-lock.yaml`. After a MuPDF update `corpus.test.ts` fails until `pnpm corpus` is run and the result committed; that is intended.
+- Manifest icons have no `purpose`; `sw.js` lists the two icons twice (12 precache entries, 10 files).
+- Reviewer's suspicions, not verified: Resource Timing may not yet hold the `.wasm` entry when the worker reads it (then no offline copy is made in that session); a tab left open across a deploy asks for old hashed chunks; a change to `_headers` alone reaches a cached `index.html` only when `index.html` changes.
+- Not checkable here: a real static host's `_headers` handling, PWA install, other browsers, a PDF that carries JavaScript.
+
+### Decisions for the owner
+1. **License of the corpus files.** They are now stated as covered by the repository's license. A wider grant (e.g. CC0) is the owner's to make.
+2. **The Tahoma file in history.** `thai_embedded_sample.pdf` of `db0dfab` is reachable from `origin/phase-1` and `origin/phase-1h`. Removing it needs a history rewrite and a force push, which the working rules forbid.
+
+### Results after the fixes
+`pnpm check`: prettier, lint, typecheck, unit 194 / 194. e2e 90 / 90. `node scripts/build-corpus.ts` leaves the tree unchanged.
