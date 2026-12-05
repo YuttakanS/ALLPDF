@@ -191,7 +191,7 @@ export const PageView: React.FC<PageViewProps> = ({
       for (const ticket of st.tickets.values()) ticket.cancel();
       st.tickets.clear();
       st.drawn.clear();
-      if (st.strips.size > 0 && st.view === view && st.width > 0) {
+      if (st.strips.size > 0 && st.view === view && st.width > 0 && st.rotation !== rotation) {
         // Same page and zoom, only turned: the old canvases stay, turned with CSS, under
         // the new (transparent) ones until the new tiles cover them. No pixel is copied.
         // H3: drawing the old strips turned onto the new ones took 80-107 ms per turn

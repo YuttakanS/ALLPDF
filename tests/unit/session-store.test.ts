@@ -205,6 +205,24 @@ describe('H1a: SessionStore', () => {
     expect(merged.isClosed).toBe(false);
   });
 
+  it('H3 review: the primary document stays open when it was removed and the remove step left the history', async () => {
+    const store = newStore();
+    const docA = await open(2, 17);
+    await store.openSession(docA, 'a.pdf');
+    const model = store.session!.pageModel;
+    const merged = await open(2, 18);
+    store.registerDocument(merged, 'm.pdf');
+    model.addDocumentPages(merged.docId, 2);
+    // No page of the primary is left in the list, and no step can bring one back
+    store.removeDocument(docA.docId);
+    model.clearHistory();
+    model.rotatePages([`${merged.docId}_p0`], 90);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(model.getReferencedDocIds().has(docA.docId)).toBe(false);
+    expect(docA.isClosed).toBe(false);
+    expect(store.getState().docs.has(docA.docId)).toBe(true);
+  });
+
   it('notifies listeners only when a field really changes', async () => {
     const store = newStore();
     const doc = await open(3, 6);

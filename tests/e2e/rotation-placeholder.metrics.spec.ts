@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { createSyntheticPdf } from '../helpers/synthetic-pdf';
+import { createMixedSizePdf, createSyntheticPdf } from '../helpers/synthetic-pdf';
 import { waitForWorkerIdle, zoomTo } from '../helpers/perf-probe';
 import { openViaInput } from '../helpers/tile-checks';
 
@@ -70,13 +70,35 @@ async function geometry(page: Page): Promise<{ page0: Box; view: Box; toasts: Bo
   });
 }
 
-for (const turn of [90, 270, 180] as const) {
-  test(`A4 page turned by ${turn}: the old picture, turned, shows until the new tiles are drawn`, async ({ page }) => {
+/**
+ * Page 1 is the page that is turned. Review of H3: the transform depends on the old
+ * width and height, so portrait alone would not show a mix-up of the two.
+ */
+const CASES = [
+  { name: 'A4 portrait', turn: 90, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }) },
+  { name: 'A4 portrait', turn: 270, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }) },
+  { name: 'A4 portrait', turn: 180, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }) },
+  { name: 'A4 landscape', turn: 90, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }) },
+  { name: 'A4 landscape', turn: 270, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }) },
+  { name: 'A4 landscape', turn: 180, doc: () => createSyntheticPdf({ pageCount: 2, content: true, seed: 63, width: 842, height: 595 }) },
+  {
+    name: 'mixed sizes (A5 before A4 landscape)',
+    turn: 90,
+    doc: () =>
+      createMixedSizePdf([
+        { pageCount: 1, content: true, seed: 64, width: 420, height: 595 },
+        { pageCount: 2, content: true, seed: 65, width: 842, height: 595 },
+      ]),
+  },
+] as const;
+
+for (const { name, turn, doc } of CASES) {
+  test(`${name} turned by ${turn}: the old picture, turned, shows until the new tiles are drawn`, async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 1000 });
     await page.addInitScript(holdTileAnswers);
     await page.goto('/');
-    await openViaInput(page, createSyntheticPdf({ pageCount: 2, content: true, seed: 61, width: 595, height: 842 }), 'turn.pdf');
-    await expect(page.getByTestId('page-count')).toHaveText('/ 2');
+    await openViaInput(page, doc(), 'turn.pdf');
+    await expect(page.getByTestId('page-count')).toHaveText(/\/ [23]$/);
     await zoomTo(page, 130);
     await waitForWorkerIdle(page, 30_000);
 
@@ -141,7 +163,7 @@ for (const turn of [90, 270, 180] as const) {
       },
       { a: shotBefore, b: shotDuring, before, during, turn }
     );
-    console.log(`[H3] placeholder turn ${turn}: ${JSON.stringify(result)}`);
+    console.log(`[H3] placeholder ${name} turn ${turn}: ${JSON.stringify(result)}`);
     expect(result.compared).toBeGreaterThan(20_000);
     expect(result.ink, 'the compared part holds page content, not only white').toBeGreaterThan(500);
     expect(result.different, JSON.stringify(result.first)).toBe(0);
