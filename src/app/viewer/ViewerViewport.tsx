@@ -107,7 +107,6 @@ export const ViewerViewport = memo(function ViewerViewport() {
     <main
       ref={setContainer}
       data-testid="viewer-container"
-
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={() => {
