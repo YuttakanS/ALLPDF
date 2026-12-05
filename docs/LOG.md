@@ -423,3 +423,66 @@ Finding while re-measuring: with one worker, open time is no longer bimodal on t
 
 ### Dependencies Added
 - None.
+
+## Phase 1H / H1a: Session store and document lifecycle (`branch: phase-1h`)
+
+### What changed
+- New `src/app/state/session-store.ts`: one `SessionStore` holds all viewer state (session, documents, page sizes, zoom, scroll, current page, selection, dialogs, toasts, busy state). React reads it with `useSyncExternalStore` (`useSessionSelector`); no new dependency. `setState` notifies only when a field really changes.
+- New `src/app/state/selectors.ts`: memoized selectors (active pages, page layouts, total height, undo/redo, mobile).
+- A session owns the page model (undo history), tile cache and thumbnail cache. `openSession()` ends the old session first: unsubscribes the model, clears toasts, empties the tile cache, closes thumbnail bitmaps and closes **every** document of the session in the worker (`DOC_CLOSE`), merged ones included.
+- Removing a merged document from the session does **not** close it in the worker, so undo can bring its pages back. Documents close only when the session ends (H3 adds closing when no undo step needs them).
+- `App.tsx` opens every file as a new session and passes the real file name; the demo PDF keeps the localized label. A file that fails to open leaves the current session.
+- `PdfViewer.tsx`: 970 → 242 lines. Moved out: `Toolbar.tsx` (new), `ViewerViewport.tsx` (new), commands in `src/app/state/use-viewer-commands.ts` (new). `ThumbnailSidebar.tsx` reads the store; its thumbnail cache is now per session instead of module-level.
+- Files beyond the PLAN list: `ViewerViewport.tsx`, `use-viewer-commands.ts`, `render-counters.ts`, `tests/e2e/render-counts.metrics.spec.ts`, `tests/e2e/session-lifecycle.spec.ts`; small changes in `constants.ts` (`MOBILE_MAX_WIDTH`), `viewer/index.ts`, `worker-client.ts` (debug hook merges instead of overwriting) and `tests/helpers/perf-probe.ts` (`getRenderCounts`).
+
+### Render counters (metrics build only)
+`src/app/state/render-counters.ts` counts renders of the toolbar, sidebar and page viewport under `if (__ALLPDF_METRICS__)`, exposed as `window.__ALLPDF_DEBUG__.renders()`. The production bundle has 0 markers (checked with `pnpm build` and `pnpm build --mode staging`).
+
+`render-counts.metrics.spec.ts`: open a 100-page content PDF, scroll 60 steps of 50 px.
+
+| | Scroll events | Current page changes | Toolbar renders | Sidebar renders |
+|---|---|---|---|---|
+| Before H1a (3 runs, test marked expected failure) | 60 | 4 | 104–105 | 104–105 |
+| After H1a (every e2e run since the refactor) | 60 | 4 | 4 | 4 |
+
+The page viewport still renders on every scroll event (102–105), as it must.
+
+### Decisions and findings
+- **Bug c kept on purpose.** The page list still re-renders when tiles finish and passes a new `onTileRendered` arrow, which re-runs the PageView tile effect. H2 replaces this. Tests c, d, e stay expected failures.
+- **`useSyncExternalStore` renders synchronously.** Two places had to keep React state to match the behaviour before H1a:
+  1. `App.tsx` mirrors only the session into React state. Mounting the viewer through a store subscription ran inside the file-open continuation, and Chrome then reported the next style/layout frame (~55 ms) as a long task: `viewer.spec.ts:75` failed in 5 of 5 full e2e runs (0 of 3 on `d6ba8ad`). The frame itself exists before and after H1a (long-animation-frame entries: 51–60 ms style and layout in both); only its reporting changed. H2 owns the open long task.
+  2. The live tile counter and the page list track finished tiles in React state (batched). With a store subscription every finished tile caused a synchronous render that also flushed the page list, so bug c got worse: DPR 2 at 400% went from ~2.8 to 8.8 renders per tile and the queue drain from ~5 s to 18 s.
+- Escape with nothing selected no longer notifies the store. Otherwise the synchronous re-render removed the help dialog's key listener during the same key event, and Escape did not close the dialog (`app-shell-ux.spec.ts`).
+- The old viewer instance renders nothing once the store has moved to a new session, so it never requests the new session's pages before App remounts it.
+- Production `index` chunk: 297,137 → 302,621 B (+5.5 KB, store and selectors). Worker chunk unchanged (6,094 B).
+
+### Performance after H1a
+Measured the same day against the commit before H1a (`d6ba8ad`, built in a temporary copy), 5 runs of `pnpm test:perf` each, median (min–max). The machine was slower than on the H0.1 day for both builds (scroll queue drain ~830 ms for both, logged 243 ms in H0.1), so compare the two columns, not with the H0 table.
+
+| Metric (100 / 500 pages) | Before H1a (`d6ba8ad`) | After H1a |
+|---|---|---|
+| Open, first page complete | 295 (292–321) / 297 (283–321) ms | 291 (285–310) / 284 (279–295) ms |
+| Open renders per tile | 8.08 / 8.13 | 8.13 / 8.13 |
+| Open long task (file input) | 87 / 124 ms | 85 / 124 ms |
+| Scroll renders per tile | 4.30 (4.03–4.38) / 4.27 (3.98–4.39) | 4.31 (3.91–4.37) / 4.27 (3.99–4.37) |
+| Scroll queue peak / drain | 104, 838 ms / 96, 829 ms | 93, 842 ms / 98, 824 ms |
+| Zoom renders per tile | 4.18 (3.97–4.36) / 4.01 (3.42–4.38) | 4.30 (4.06–4.42) / 4.01 (3.72–4.32) |
+| Zoom max renders one tile | 38 / 36 | 37 / 33 |
+| Zoom queue drain | 1,507 (1,328–1,700) / 1,460 (1,298–1,585) ms | 1,677 (1,313–1,759) / 1,461 (1,308–1,555) ms |
+| Long tasks during scroll / zoom | 0 / 0 | 0 / 0 |
+| Canvas at 400%, DPR 1 | 31.4 MB | 31.4 MB |
+| Heap after zoom | 12.7 / 18.2 MB | 12.7 / 16.1 MB |
+| DPR 2 at 400%: renders per tile | 3.00 (2.84–3.67) | 2.71 (2.40–3.30) |
+| DPR 2 at 400%: queue drain | 5.4 (4.9–6.9) s | 4.5 (4.2–6.7) s |
+
+All ranges overlap; no metric is worse beyond run-to-run noise. The 100-page zoom median is slightly higher (4.30 vs 4.18 renders per tile, 1.68 vs 1.51 s drain) with overlapping ranges.
+
+### Test Verification Results
+- `pnpm check`: pass, 12 files / 52 tests (new `session-store.test.ts`: 5 tests).
+- `pnpm build`, `pnpm build --mode staging`: pass; no metrics markers in either output.
+- `pnpm test:e2e` ×3 on the final commit: 19 passed each round, 0 failed (chromium 10, metrics 9; c, d, e and b still expected failures; a and f pass without `test.fail()`).
+- Existing e2e specs: no assertion changed. Changed only `h0-bugs.metrics.spec.ts` (removed the `test.fail()` lines of a and f) and `render-counts.metrics.spec.ts` (removed its own expected-failure marker after the refactor).
+- `pnpm test:perf` ×5: 3 passed each time.
+
+### Dependencies Added
+- None.
