@@ -97,4 +97,13 @@ export const en: Record<TranslationKey, string> = {
   'open.notPdf': 'The dropped file is not a PDF, so it was not opened.',
   'open.extraFilesIgnored': 'Opened only "{name}". {count} other file(s) were not opened (one file at a time).',
   'open.dismiss': 'Dismiss',
+
+  // Password dialog (Phase 1H / H1b)
+  'password.title': 'Password required',
+  'password.description': 'Enter the password to open "{name}".',
+  'password.descriptionNoName': 'Enter the password to open this file.',
+  'password.label': 'Password',
+  'password.submit': 'Open',
+  'password.cancel': 'Cancel',
+  'password.checking': 'Checking the password...',
 };

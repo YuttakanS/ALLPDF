@@ -95,6 +95,15 @@ export const th = {
   'open.notPdf': 'ไฟล์ที่วางไม่ใช่ PDF จึงไม่ได้เปิด',
   'open.extraFilesIgnored': 'เปิดเฉพาะ "{name}" อีก {count} ไฟล์ไม่ได้เปิด (เปิดได้ครั้งละหนึ่งไฟล์)',
   'open.dismiss': 'ปิดข้อความ',
+
+  // Password dialog (Phase 1H / H1b)
+  'password.title': 'ไฟล์นี้ต้องใช้รหัสผ่าน',
+  'password.description': 'ใส่รหัสผ่านเพื่อเปิด "{name}"',
+  'password.descriptionNoName': 'ใส่รหัสผ่านเพื่อเปิดไฟล์นี้',
+  'password.label': 'รหัสผ่าน',
+  'password.submit': 'เปิดไฟล์',
+  'password.cancel': 'ยกเลิก',
+  'password.checking': 'กำลังตรวจสอบรหัสผ่าน...',
 };
 
 export type TranslationKey = keyof typeof th;

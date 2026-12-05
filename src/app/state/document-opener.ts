@@ -1,9 +1,14 @@
 import { PdfDocument } from '../../engine';
+import { PdfEngineError } from '../../shared/errors';
 import type { SessionStore } from './session-store';
 
 /**
- * Phase 1H / H1a.1: opens files as new sessions (Open button, demo PDF). Moved out
- * of App.tsx so the order of concurrent opens can be unit-tested.
+ * Phase 1H / H1a.1 + H1b: opens files as new sessions (Open button, drop zone, demo
+ * PDF, password dialog). Kept out of React so the order of concurrent opens and the
+ * password flow can be unit-tested.
+ *
+ * Passwords: a password is only passed through `submitPassword` → `openPdf` → the
+ * worker. It is never stored here, in the session store, in an error or in a log.
  */
 
 /** A file to open. `read` returns fresh bytes on every call (the worker takes them). */
@@ -12,11 +17,19 @@ export interface OpenSource {
   read: () => Promise<ArrayBuffer>;
 }
 
-export type OpenPdf = (bytes: ArrayBuffer) => Promise<PdfDocument>;
+export type OpenPdf = (bytes: ArrayBuffer, password?: string) => Promise<PdfDocument>;
 
 export type OpenerState =
   | { status: 'idle' }
   | { status: 'loading'; fileName: string | null }
+  | {
+      status: 'needsPassword';
+      fileName: string | null;
+      /** The last password the user tried was wrong */
+      wrongPassword: boolean;
+      /** A password is being checked */
+      checking: boolean;
+    }
   | { status: 'error'; error: unknown };
 
 const IDLE: OpenerState = { status: 'idle' };
@@ -37,14 +50,18 @@ export function choosePdfToOpen<F extends Pick<File, 'name' | 'type'>>(
   return { pdf, ignored: files.filter((f) => f !== pdf) };
 }
 
+const hasCode = (err: unknown, code: string) => err instanceof PdfEngineError && err.code === code;
+
 export class DocumentOpener {
   private state: OpenerState = IDLE;
   private ticket = 0;
+  /** The protected file waiting for a password, with the ticket of its open */
+  private pending: { ticket: number; source: OpenSource } | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(
     private readonly store: SessionStore,
-    private readonly openPdf: OpenPdf = (bytes) => PdfDocument.open(bytes)
+    private readonly openPdf: OpenPdf = (bytes, password) => PdfDocument.open(bytes, { password })
   ) {}
 
   subscribe = (listener: () => void): (() => void) => {
@@ -63,24 +80,67 @@ export class DocumentOpener {
   /**
    * Opens `source` as a new session. Every call takes a ticket; only the latest call
    * may change the session or the opener state, so the file the user chose last
-   * always wins. An older open that finishes later is dropped and its document is
-   * closed in the worker. A failed open leaves the current session as it was.
+   * always wins (also over a password dialog that is still open). An older open that
+   * finishes later is dropped and its document is closed in the worker. A failed or
+   * cancelled open leaves the current session as it was.
    */
   async open(source: OpenSource): Promise<void> {
     const ticket = ++this.ticket;
+    this.pending = null;
     this.setState({ status: 'loading', fileName: source.name });
+    await this.attempt(ticket, source);
+  }
+
+  /** Tries the password for the file waiting in the password dialog. */
+  async submitPassword(password: string): Promise<void> {
+    const pending = this.pending;
+    const state = this.state;
+    if (!pending || pending.ticket !== this.ticket || state.status !== 'needsPassword' || state.checking) {
+      return;
+    }
+    this.setState({ ...state, checking: true });
+    await this.attempt(pending.ticket, pending.source, password);
+  }
+
+  /** Closes the password dialog without opening anything; the current session stays. */
+  cancelPassword(): void {
+    if (this.state.status !== 'needsPassword') return;
+    this.ticket++; // a password check still running is dropped
+    this.pending = null;
+    this.setState(IDLE);
+  }
+
+  /** Clears an error message. */
+  dismissError(): void {
+    if (this.state.status === 'error') this.setState(IDLE);
+  }
+
+  private async attempt(ticket: number, source: OpenSource, password?: string): Promise<void> {
+    const isCurrent = () => ticket === this.ticket;
     try {
       const bytes = await source.read();
-      if (ticket !== this.ticket) return;
-      const doc = await this.openPdf(bytes);
-      if (ticket !== this.ticket) {
+      if (!isCurrent()) return;
+      const doc = await this.openPdf(bytes, password);
+      if (!isCurrent()) {
         await doc.close();
         return;
       }
+      this.pending = null;
       void this.store.openSession(doc, source.name);
       this.setState(IDLE);
     } catch (err) {
-      if (ticket !== this.ticket) return;
+      if (!isCurrent()) return;
+      if (hasCode(err, 'EncryptedNeedsPassword') || (password !== undefined && hasCode(err, 'WrongPassword'))) {
+        this.pending = { ticket, source };
+        this.setState({
+          status: 'needsPassword',
+          fileName: source.name,
+          wrongPassword: password !== undefined,
+          checking: false,
+        });
+        return;
+      }
+      this.pending = null;
       this.setState({ status: 'error', error: err });
     }
   }

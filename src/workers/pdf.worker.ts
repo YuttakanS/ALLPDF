@@ -156,11 +156,14 @@ export async function processWorkerRequest(
         }
 
         if (doc.needsPassword()) {
+          // H1b: the password dialog retries; free the parsed document on every failed try
           if (!payload.password) {
+            doc.destroy();
             throw new EncryptedNeedsPasswordError();
           }
           const authResult = doc.authenticatePassword(payload.password);
           if (authResult === 0) {
+            doc.destroy();
             throw new WrongPasswordError();
           }
         }

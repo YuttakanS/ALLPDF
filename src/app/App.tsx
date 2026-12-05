@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { errorMessage } from './errors/error-messages';
 import { I18nProvider, useI18n } from './i18n';
 import { DocumentOpener, choosePdfToOpen, type OpenerState } from './state/document-opener';
 import { SessionStore, SessionStoreContext } from './state/session-store';
 import { PdfViewer } from './viewer';
 import { DropZone } from './viewer/DropZone';
+
+// Loaded only when a protected file is opened
+const PasswordDialog = lazy(() => import('./viewer/PasswordDialog'));
 
 export const AppContent: React.FC = () => {
   const { t } = useI18n();
@@ -77,6 +80,9 @@ export const AppContent: React.FC = () => {
       }
     }
   }, [loadSynthetic]);
+
+  const submitPassword = useCallback((password: string) => void opener.submitPassword(password), [opener]);
+  const cancelPassword = useCallback(() => opener.cancelPassword(), [opener]);
 
   const openFile = useCallback(
     (file: File) => opener.open({ name: file.name, read: () => file.arrayBuffer() }),
@@ -215,6 +221,18 @@ export const AppContent: React.FC = () => {
             ✕
           </button>
         </div>
+      )}
+
+      {openState.status === 'needsPassword' && (
+        <Suspense fallback={null}>
+          <PasswordDialog
+            fileName={openState.fileName}
+            wrongPassword={openState.wrongPassword}
+            checking={openState.checking}
+            onSubmit={submitPassword}
+            onCancel={cancelPassword}
+          />
+        </Suspense>
       )}
 
       {isLoading && (
