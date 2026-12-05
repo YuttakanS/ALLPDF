@@ -245,6 +245,10 @@ export async function processWorkerRequest(
           throw new CorruptFileError(err instanceof Error ? err.message : String(err));
         }
 
+        // H5: scripts inside a PDF are never run. Off before anything else is done
+        // with the document (MuPDF does not run them unless asked; this makes sure)
+        doc.disableJS();
+
         if (doc.needsPassword()) {
           // H1b: the password dialog retries; free the parsed document on every failed try
           if (!payload.password) {
