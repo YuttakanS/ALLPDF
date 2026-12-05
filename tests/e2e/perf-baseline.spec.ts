@@ -69,8 +69,21 @@ for (const pageCount of [100, 500]) {
     const drawn = await waitForPageDrawn(page, 0, 60_000);
     const t0 = await fileChangeAt(page);
     const openIdle = await waitForWorkerIdle(page, IDLE_TIMEOUT_MS);
+    const openEnd = await now(page);
     const openMetrics = await getMetrics(page, true);
     const open = {
+      // Long tasks that contain the file <input> change event. Playwright's
+      // setInputFiles decodes the file inside the page, so this one scales with
+      // file size and is mostly test-harness cost, not app cost.
+      longTasksAtFileInput: summarizeLongTasks(
+        (await longTasksBetween(page, 0, openEnd)).filter(
+          (t) => t0 !== null && t.startTime <= t0 && t.startTime + t.duration >= t0
+        )
+      ),
+      // Long tasks that start after the change event, until the worker is idle
+      longTasks: summarizeLongTasks(
+        (await longTasksBetween(page, t0 ?? 0, openEnd)).filter((t) => t.startTime > (t0 ?? 0))
+      ),
       firstTileMs: t0 !== null && drawn.firstTileAt !== null ? Math.round(drawn.firstTileAt - t0) : null,
       firstPageCompleteMs:
         t0 !== null && drawn.completeAt !== null ? Math.round(drawn.completeAt - t0) : null,
