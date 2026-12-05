@@ -144,7 +144,11 @@ function emptyStats(): TileSchedulerStats {
 
 /**
  * Cache key of a tile. `zoom` and `dpr` are rounded so that float noise does not
- * create new keys; `rotation` is the page rotation the tile is shown with.
+ * create new keys; `rotation` is the page rotation the tile is shown with (H2b: the
+ * worker renders it turned, so the image depends on it). H2b: `pageWidth` and
+ * `pageHeight` are the displayed page in device pixels; the edge tiles are cut to
+ * them, so a page whose size arrives after its first tiles (layout started with the
+ * default size) does not reuse stretched edge tiles.
  */
 export function tileKey(t: {
   sessionId: number;
@@ -153,10 +157,12 @@ export function tileKey(t: {
   rotation: number;
   zoom: number;
   dpr: number;
+  pageWidth: number;
+  pageHeight: number;
   col: number;
   row: number;
 }): string {
-  return `s${t.sessionId}|${t.docId}|p${t.pageIndex}|r${t.rotation}|z${t.zoom.toFixed(4)}|d${t.dpr.toFixed(3)}|c${t.col}|${t.row}`;
+  return `s${t.sessionId}|${t.docId}|p${t.pageIndex}|r${t.rotation}|z${t.zoom.toFixed(4)}|d${t.dpr.toFixed(3)}|w${t.pageWidth}x${t.pageHeight}|c${t.col}|${t.row}`;
 }
 
 export class TileScheduler {

@@ -104,6 +104,7 @@ describe('H2b: DOC_PAGE_SIZES', () => {
     const tile = send('tile', 'PAGE_RENDER_TILE', {
       docId: 'long',
       pageIndex: 0,
+      rotation: 0,
       tileX: 0,
       tileY: 0,
       tileW: 32,

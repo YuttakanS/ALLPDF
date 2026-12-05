@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import type { PdfDocument } from '../../engine';
 import type { PageEntry } from '../../engine/page-model';
-import type { PageSize } from '../../shared/protocol';
+import type { PageRotation, PageSize } from '../../shared/protocol';
 import { TILE_SIZE } from './constants';
 import { tileDebugPages, tileKey, type TileScheduler, type TileTicket } from './tile-scheduler';
 
@@ -25,8 +25,11 @@ export interface PageViewProps {
 
 /** What one page canvas shows and which tiles it waits for; lives as long as the component. */
 interface CanvasTiles {
-  /** Session, document, page, rotation, zoom and DPR of the tiles on the canvas */
+  /** Session, document, page, zoom and DPR of the canvas (the same page at the same zoom) */
+  view: string;
+  /** `view` plus the rotation: what the tiles on the canvas were rendered for */
   prefix: string;
+  rotation: PageRotation;
   width: number;
   height: number;
   /** Tiles drawn on the canvas since it was last cleared */
@@ -35,6 +38,38 @@ interface CanvasTiles {
   tickets: Map<string, TileTicket>;
   /** Tiles inside the viewport window at the last effect run (reused, not reallocated) */
   wanted: Set<string>;
+}
+
+/** Largest canvas (device px) copied to show turned old pixels during a rotation */
+const MAX_TURN_COPY_PIXELS = 8 * 1024 * 1024;
+
+function normalizeRotation(degrees: number): PageRotation {
+  const r = (((Math.round(degrees / 90) * 90) % 360) + 360) % 360;
+  return r as PageRotation;
+}
+
+/**
+ * Draws `src` (the page at the old rotation) turned clockwise by `turn` onto `ctx`
+ * (the page at the new rotation), as a placeholder until the new tiles arrive.
+ */
+function drawTurned(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, turn: number): void {
+  const w = src.width;
+  const h = src.height;
+  if (turn === 90) ctx.setTransform(0, 1, -1, 0, h, 0);
+  else if (turn === 180) ctx.setTransform(-1, 0, 0, -1, w, h);
+  else if (turn === 270) ctx.setTransform(0, -1, 1, 0, 0, w);
+  else return;
+  ctx.drawImage(src, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function copyCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement | null {
+  if (canvas.width * canvas.height > MAX_TURN_COPY_PIXELS) return null;
+  const copy = document.createElement('canvas');
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  copy.getContext('2d')?.drawImage(canvas, 0, 0);
+  return copy;
 }
 
 /**
@@ -47,6 +82,13 @@ interface CanvasTiles {
  * requests of tiles that left the window. A re-render never requests a tile twice.
  * The canvas is cleared when its size changes (zoom, DPR); a result for an older
  * zoom has another key and is never drawn here.
+ *
+ * H2b: the canvas shows the page as displayed. The worker renders the tiles turned
+ * by the page rotation (no CSS rotation any more), so the tile grid, the rows picked
+ * for the viewport window and the cache key are all in displayed coordinates (bug d:
+ * a turned page culled its rows in unturned coordinates and stayed partly white).
+ * The canvas size is set here, not by React, so that on a rotation the old pixels
+ * can be drawn turned as a placeholder until the new tiles arrive.
  */
 export const PageView: React.FC<PageViewProps> = ({
   doc,
@@ -70,17 +112,17 @@ export const PageView: React.FC<PageViewProps> = ({
   visibleRef.current.bottom = visibleBottom;
   visibleRef.current.pageTop = pageTop;
 
-  const rotation = pageEntry.rotationDelta;
+  const rotation = normalizeRotation(pageEntry.rotationDelta);
   const pageIndex = pageEntry.sourcePageIndex;
   const isRotatedQuarter = rotation === 90 || rotation === 270;
   const baseW = Math.round(pageSize.width * scale);
   const baseH = Math.round(pageSize.height * scale);
 
+  // Displayed page (CSS px) and its canvas (device px)
   const containerW = isRotatedQuarter ? baseH : baseW;
   const containerH = isRotatedQuarter ? baseW : baseH;
-
-  const canvasW = Math.round(baseW * dpr);
-  const canvasH = Math.round(baseH * dpr);
+  const canvasW = Math.round(containerW * dpr);
+  const canvasH = Math.round(containerH * dpr);
 
   // Layout effect: a resized canvas is blank; fill and redraw cached tiles before paint
   useLayoutEffect(() => {
@@ -90,26 +132,36 @@ export const PageView: React.FC<PageViewProps> = ({
     if (!ctx) return;
 
     const st = (tilesRef.current ??= {
+      view: '',
       prefix: '',
+      rotation: 0,
       width: -1,
       height: -1,
       drawn: new Set(),
       tickets: new Map(),
       wanted: new Set(),
     });
-    const prefix = `${sessionId}|${doc.docId}|${pageIndex}|${rotation}|${scale}|${dpr}`;
+    const view = `${sessionId}|${doc.docId}|${pageIndex}|${scale}|${dpr}`;
+    const prefix = `${view}|${rotation}`;
     if (st.prefix !== prefix || st.width !== canvasW || st.height !== canvasH) {
       // Tiles of the old zoom/rotation are not wanted any more
       for (const ticket of st.tickets.values()) ticket.cancel();
       st.tickets.clear();
       st.drawn.clear();
-      if (st.width !== canvasW || st.height !== canvasH) {
-        // A resized canvas is blank (black with alpha: false): start from white.
-        // Same size (rotation only): keep the pixels until the new tiles cover them.
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvasW, canvasH);
+      // Same page and zoom, only turned: keep showing the old pixels, turned
+      const turn = st.view === view && st.width > 0 ? (rotation - st.rotation + 360) % 360 : 0;
+      const old = turn !== 0 ? copyCanvas(canvas) : null;
+      if (canvas.width !== canvasW || canvas.height !== canvasH) {
+        canvas.width = canvasW;
+        canvas.height = canvasH;
       }
+      // A new canvas is black (alpha: false): start from white
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+      if (old) drawTurned(ctx, old, turn);
+      st.view = view;
       st.prefix = prefix;
+      st.rotation = rotation;
       st.width = canvasW;
       st.height = canvasH;
     }
@@ -117,7 +169,7 @@ export const PageView: React.FC<PageViewProps> = ({
     const effectiveScale = scale * dpr;
     const cols = Math.ceil(canvasW / TILE_SIZE);
     const rows = Math.ceil(canvasH / TILE_SIZE);
-    // Rows that overlap the viewport window (CSS px -> canvas px)
+    // Rows of the displayed page that overlap the viewport window (CSS px -> canvas px)
     const firstRow = Math.max(0, Math.floor(((viewportTop - pageTop) * dpr) / TILE_SIZE));
     const lastRow = Math.min(rows - 1, Math.floor(((viewportBottom - pageTop) * dpr) / TILE_SIZE));
 
@@ -125,7 +177,18 @@ export const PageView: React.FC<PageViewProps> = ({
     wanted.clear();
     for (let r = firstRow; r <= lastRow; r++) {
       for (let c = 0; c < cols; c++) {
-        const key = tileKey({ sessionId, docId: doc.docId, pageIndex, rotation, zoom: scale, dpr, col: c, row: r });
+        const key = tileKey({
+          sessionId,
+          docId: doc.docId,
+          pageIndex,
+          rotation,
+          zoom: scale,
+          dpr,
+          pageWidth: canvasW,
+          pageHeight: canvasH,
+          col: c,
+          row: r,
+        });
         wanted.add(key);
         if (st.drawn.has(key) || st.tickets.has(key)) continue;
 
@@ -146,7 +209,8 @@ export const PageView: React.FC<PageViewProps> = ({
             render: ({ generation, priority }) =>
               doc.renderTile({
                 pageIndex,
-                // Tile pixel origin in document points
+                rotation,
+                // Tile pixel origin in points of the displayed page
                 tileX: destX / effectiveScale,
                 tileY: destY / effectiveScale,
                 tileW,
@@ -252,15 +316,10 @@ export const PageView: React.FC<PageViewProps> = ({
     >
       <canvas
         ref={canvasRef}
-        width={canvasW}
-        height={canvasH}
         style={{
-          width: `${baseW}px`,
-          height: `${baseH}px`,
+          width: `${containerW}px`,
+          height: `${containerH}px`,
           display: 'block',
-          transform: pageEntry.rotationDelta ? `rotate(${pageEntry.rotationDelta}deg)` : undefined,
-          transformOrigin: 'center center',
-          transition: 'transform 0.2s ease',
         }}
       />
     </div>

@@ -54,6 +54,7 @@ async function openDoc(docId: string, pageCount = 3) {
 const tile = (docId: string, row: number) => ({
   docId,
   pageIndex: 0,
+  rotation: 0 as const,
   tileX: 0,
   tileY: row * 64,
   tileW: 64,

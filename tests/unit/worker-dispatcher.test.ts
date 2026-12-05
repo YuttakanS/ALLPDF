@@ -33,7 +33,7 @@ function harness() {
 }
 
 function tile(docId: string, generation: number, priority: TilePriority, row = 0): PageRenderTilePayload {
-  return { docId, pageIndex: 0, tileX: 0, tileY: row * 64, tileW: 64, tileH: 64, scale: 1, generation, priority };
+  return { docId, pageIndex: 0, rotation: 0, tileX: 0, tileY: row * 64, tileW: 64, tileH: 64, scale: 1, generation, priority };
 }
 
 async function openDoc(h: ReturnType<typeof harness>, docId: string) {

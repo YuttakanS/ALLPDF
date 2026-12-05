@@ -198,7 +198,7 @@ describe('H2a: TileScheduler', () => {
   });
 
   it('the tile key changes with everything that changes the image', () => {
-    const base = { sessionId: 1, docId: 'd1', pageIndex: 3, rotation: 0, zoom: 1.15, dpr: 2, col: 1, row: 2 };
+    const base = { sessionId: 1, docId: 'd1', pageIndex: 3, rotation: 0, zoom: 1.15, dpr: 2, pageWidth: 1408, pageHeight: 1822, col: 1, row: 2 };
     const key = tileKey(base);
     const variants = [
       { sessionId: 2 },
@@ -414,5 +414,13 @@ describe('H2b: TileScheduler priority and generations', () => {
     expect(s.pending).toBe(0);
     expect(s.sentAndUnfinished).toBe(0);
     expect(s.stats?.staleDropped).toBe(1);
+  });
+});
+
+describe('H2b: tile key', () => {
+  it('changes with the displayed page size (edge tiles are cut to it)', () => {
+    const base = { sessionId: 1, docId: 'd', pageIndex: 0, rotation: 90, zoom: 1, dpr: 1, pageWidth: 792, pageHeight: 612, col: 3, row: 2 };
+    expect(tileKey({ ...base, pageWidth: 612, pageHeight: 792 })).not.toBe(tileKey(base));
+    expect(tileKey({ ...base, rotation: 270 })).not.toBe(tileKey(base));
   });
 });

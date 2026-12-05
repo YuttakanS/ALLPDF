@@ -123,7 +123,7 @@ test.describe('H0 bug confirmation (expected failures)', () => {
   });
 
   test('d) page rotated 180 degrees, zoom 400%: visible part fully drawn [H2]', async ({ page }) => {
-    test.fail(MARK, 'H0 confirmed bug d: tile culling uses unrotated coordinates (PageView.tsx:72)');
+    // H2b: fixed: the worker renders turned tiles and culling uses displayed coordinates (ADR-002 part 2)
     await page.goto('/');
     await openViaInput(page, docA(), 'd180.pdf');
     await expect(toolbarPageCount(page)).toHaveText('/ 3', { timeout: 15_000 });

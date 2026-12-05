@@ -23,6 +23,7 @@ import type {
   PageRenderThumbnailResult,
   PageRenderTilePayload,
   PageRenderTileResult,
+  PageRotation,
   PageSize,
   WorkerAction,
   WorkerRequestEnvelope,
@@ -97,7 +98,7 @@ function metricsElapsed(requestId: string): number {
 }
 
 function metricsTileKey(p: PageRenderTilePayload): string {
-  return `${p.docId}|p${p.pageIndex}|x${p.tileX.toFixed(2)}|y${p.tileY.toFixed(2)}|s${p.scale.toFixed(3)}|${p.tileW}x${p.tileH}`;
+  return `${p.docId}|p${p.pageIndex}|r${p.rotation}|x${p.tileX.toFixed(2)}|y${p.tileY.toFixed(2)}|s${p.scale.toFixed(3)}|${p.tileW}x${p.tileH}`;
 }
 
 function metricsRecordTile(key: string, ms: number): void {
@@ -132,6 +133,27 @@ function metricsSnapshot(reset: boolean): WorkerMetricsSnapshot {
     metrics.workerInFlight = inFlight;
   }
   return snapshot;
+}
+
+/**
+ * H2b: page space -> displayed page, turned clockwise by `rotation` (on top of the
+ * file's /Rotate, which MuPDF already applies) with its top-left corner at 0,0. Exact
+ * quarter turns: a matrix from Matrix.rotate(90) has a 6e-17 cosine instead of 0.
+ * For rotation 0 and a page whose bounds start at 0,0 (MuPDF puts the crop box
+ * there) it is the identity, so unrotated tiles are rendered exactly as before H2b.
+ */
+export function displayMatrix(bounds: readonly number[], rotation: PageRotation): MuPdfType.Matrix {
+  const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = bounds;
+  switch (rotation) {
+    case 90:
+      return [0, 1, -1, 0, y1, -x0];
+    case 180:
+      return [-1, 0, 0, -1, x1, y1];
+    case 270:
+      return [0, -1, 1, 0, -y0, x1];
+    default:
+      return [1, 0, 0, 1, -x0, -y0];
+  }
 }
 
 /** Size of one page in points (CropBox, the file's /Rotate applied) and its /Rotate. */
@@ -287,17 +309,19 @@ export async function processWorkerRequest(
         if (__ALLPDF_METRICS__) metricsBegin(id);
         const { tileX, tileY, tileW, tileH, scale, generation } = payload;
 
-        // Compose matrix mapping page coordinates to tile boundaries
-        const ctm = mupdf.Matrix.concat(
-          mupdf.Matrix.scale(scale, scale),
-          mupdf.Matrix.translate(-tileX * scale, -tileY * scale)
-        );
-
         // H2b: the Page, Pixmap and DrawDevice are freed as soon as the pixels are
         // copied out of MuPDF's heap, also when drawing throws (ADR-002 part 2)
         let pixels: Uint8ClampedArray<ArrayBuffer>;
         const page = doc.loadPage(payload.pageIndex);
         try {
+          // Page -> displayed page (turned, H2b) -> zoom -> tile origin
+          const ctm = mupdf.Matrix.concat(
+            displayMatrix(page.getBounds(), payload.rotation),
+            mupdf.Matrix.concat(
+              mupdf.Matrix.scale(scale, scale),
+              mupdf.Matrix.translate(-tileX * scale, -tileY * scale)
+            )
+          );
           const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, tileW, tileH], true);
           try {
             pixmap.clear(255); // default background: opaque white

@@ -56,11 +56,19 @@ export interface DocCloseResult {
 /** Phase 1H / H2b: tiles on screen are rendered before tiles in the viewport margin */
 export type TilePriority = 'visible' | 'edge';
 
+/** Rotation the page is shown with (the user's rotation, on top of the file's /Rotate) */
+export type PageRotation = 0 | 90 | 180 | 270;
+
 export interface PageRenderTilePayload {
   docId: string;
   pageIndex: number;
-  tileX: number; // in points
-  tileY: number; // in points
+  /**
+   * H2b: the worker renders the page turned clockwise by this much; tileX/tileY are
+   * in the turned (displayed) page, so the tile grid is the grid on screen.
+   */
+  rotation: PageRotation;
+  tileX: number; // in points of the displayed page
+  tileY: number; // in points of the displayed page
   tileW: number; // in pixels
   tileH: number; // in pixels
   scale: number; // zoom * dpr

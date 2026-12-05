@@ -134,49 +134,61 @@ export function tileStats(m: ClientMetricsSnapshot): TileStats {
 }
 
 /**
- * Samples a grid over the on-screen part of a page canvas and counts pure white
- * pixels. Content-mode synthetic pages never contain pure white, so a white
- * sample means "that part of the page has not been drawn".
- * `rotation` is the CSS rotation applied to the canvas (0 or 180 supported).
+ * Samples a grid over the on-screen part of a page and counts pure white pixels.
+ * Content-mode synthetic pages never contain pure white, so a white sample means
+ * "that part of the page has not been drawn". A sample with no canvas under it
+ * counts as white (H2b: a page canvas may cover only part of the page).
+ * `rotation` is the page rotation; until H2b the canvas was turned with CSS
+ * (0 or 180 supported then), since H2b the canvas shows the turned page itself.
  */
 export async function whiteSamplesInVisiblePart(
   page: Page,
   pageIndex: number,
-  rotation: 0 | 180,
+  rotation: 0 | 90 | 180 | 270,
   grid = 12
 ): Promise<{ samples: number; white: number }> {
   return page.evaluate(
     ([idx, rot, n]) => {
       const container = document.querySelector('[data-testid="viewer-container"]') as HTMLElement;
-      const canvas = document.querySelector(
-        `[data-testid="page-container"][data-page-index="${idx}"] canvas`
-      ) as HTMLCanvasElement | null;
-      if (!container || !canvas) return { samples: 0, white: -1 };
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return { samples: 0, white: -1 };
+      const pageEl = document.querySelector(
+        `[data-testid="page-container"][data-page-index="${idx}"]`
+      ) as HTMLElement | null;
+      if (!container || !pageEl) return { samples: 0, white: -1 };
+      const canvases = Array.from(pageEl.querySelectorAll('canvas'));
+      if (canvases.length === 0) return { samples: 0, white: -1 };
       const c = container.getBoundingClientRect();
-      const r = canvas.getBoundingClientRect();
+      const r = pageEl.getBoundingClientRect();
       const left = Math.max(c.left, r.left);
       const right = Math.min(c.right, r.right);
       const top = Math.max(c.top, r.top);
       const bottom = Math.min(c.bottom, r.bottom);
       if (right <= left || bottom <= top) return { samples: 0, white: -1 };
-      const sx = canvas.width / r.width;
-      const sy = canvas.height / r.height;
       let white = 0;
       let samples = 0;
       for (let i = 0; i < (n as number); i++) {
         for (let j = 0; j < (n as number); j++) {
           const x = left + ((right - left) * (i + 0.5)) / (n as number);
           const y = top + ((bottom - top) * (j + 0.5)) / (n as number);
-          let cx = (x - r.left) * sx;
-          let cy = (y - r.top) * sy;
-          if (rot === 180) {
+          samples++;
+          const canvas = canvases.find((cv) => {
+            const b = cv.getBoundingClientRect();
+            return x >= b.left && x < b.right && y >= b.top && y < b.bottom;
+          });
+          if (!canvas) {
+            white++;
+            continue;
+          }
+          const b = canvas.getBoundingClientRect();
+          let cx = ((x - b.left) * canvas.width) / b.width;
+          let cy = ((y - b.top) * canvas.height) / b.height;
+          // Before H2b: a canvas turned 180 degrees with CSS
+          if (rot === 180 && getComputedStyle(canvas).transform !== 'none') {
             cx = canvas.width - cx;
             cy = canvas.height - cy;
           }
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return { samples: 0, white: -1 };
           const d = ctx.getImageData(Math.floor(cx), Math.floor(cy), 1, 1).data;
-          samples++;
           if (d[0] === 255 && d[1] === 255 && d[2] === 255) white++;
         }
       }
@@ -185,7 +197,6 @@ export async function whiteSamplesInVisiblePart(
     [pageIndex, rotation, grid] as const
   );
 }
-
 /** Backing-store bytes of all canvases (RGBA, 4 bytes per pixel). */
 export async function canvasBytes(page: Page): Promise<{ pageCanvases: number; pageBytes: number; allBytes: number; largestBytes: number }> {
   return page.evaluate(() => {
