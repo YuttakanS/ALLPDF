@@ -4,12 +4,22 @@
 - [x] Initial repository scaffolding (pnpm, Vite, React, TS, Vitest, Playwright, ESLint, Prettier)
 - [x] COOP/COEP isolation & Web Worker / WASM configuration
 - [x] Smoke tests (Intl Thai segmentation, Worker round-trip with Transferable, MuPDF spike, Playwright crossOriginIsolated)
-- [ ] Phase 0 Architecture specifications & typed contracts
-- [ ] Curate synthetic Thai test corpus (public domain / synthetic PDFs covering edge cases)
+- [x] Phase 0 Architecture specifications & typed contracts (`docs/CONTRACTS`, checked against the code since 1H / H6)
+- [ ] Curate synthetic Thai test corpus (public domain / synthetic PDFs covering edge cases) — 1H / H7
 
 ## Phase 1: Viewer & Basic Manipulation
-- [ ] Tile rendering engine with virtualization
-- [ ] Merge, split, rotate, reorder, delete pages
+- [x] Tile rendering engine with virtualization
+- [x] Merge, split, rotate, reorder, delete pages
+
+## Phase 1H: Hardening (details and evidence: `PLAN.md`, `docs/LOG.md`)
+- [x] H0 Measurements and bug confirmation
+- [x] H1 Sessions, opening files, passwords (H1a, H1b and their review rounds)
+- [x] H2 Render pipeline (H2a, H2b, H2b.1; `docs/ADR-002-RENDER-PIPELINE.md`)
+- [x] H3 Memory and lifecycle
+- [x] H4 Errors and UX
+- [ ] H5 PWA, offline and basic security — built, in review
+- [ ] H6 Documents and leftover code — in progress
+- [ ] H7 Thai test corpus
 
 ## Phase 1.5: Thai Text Foundation
 - [ ] HarfBuzz WASM shaping integration

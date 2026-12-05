@@ -211,10 +211,10 @@
   - Strict validation: out-of-bounds page numbers and inverted ranges (`start > end`) are strictly rejected with bilingual Thai/English error feedback—never clamped silently.
   - Split by interval (`splitEveryNPages`) and split by selection (`splitSelectedPages`).
   - Split execution (`executeSplit`): single output yields a `.pdf`; multi-group output is bundled into a single `.zip` archive via `fflate`.
-  - UI modal dialog [`SplitDialog.tsx`](file:///D:/_Projects/ALLPDF/src/app/viewer/SplitDialog.tsx) with live bilingual validation feedback and download triggers.
+  - UI modal dialog [`SplitDialog.tsx`](../src/app/viewer/SplitDialog.tsx) with live bilingual validation feedback and download triggers.
 - **Unit & E2E Tests**:
-  - Unit tests in [`tests/unit/merge-split.test.ts`](file:///D:/_Projects/ALLPDF/tests/unit/merge-split.test.ts) (12 tests): verified bilingual error messages, range parsing, interval splitting, selection splitting, multi-doc merging order, per-file remove/undo, multi-doc export with mixed orientations, and `.zip` bundle integrity via `fflate.unzipSync`.
-  - E2E acceptance test in [`tests/e2e/merge-split.spec.ts`](file:///D:/_Projects/ALLPDF/tests/e2e/merge-split.spec.ts): verified merging A(3p) + B(5p) -> 8 pages, thumbnail virtualization, per-file collapse and remove with undo, out-of-bounds rejection in UI, and `.zip` archive download.
+  - Unit tests in [`tests/unit/merge-split.test.ts`](../tests/unit/merge-split.test.ts) (12 tests): verified bilingual error messages, range parsing, interval splitting, selection splitting, multi-doc merging order, per-file remove/undo, multi-doc export with mixed orientations, and `.zip` bundle integrity via `fflate.unzipSync`.
+  - E2E acceptance test in [`tests/e2e/merge-split.spec.ts`](../tests/e2e/merge-split.spec.ts): verified merging A(3p) + B(5p) -> 8 pages, thumbnail virtualization, per-file collapse and remove with undo, out-of-bounds rejection in UI, and `.zip` archive download.
 
 ### Test Verification Results
 - `pnpm check`:
@@ -248,11 +248,11 @@
 - **Public Test Corpus (`test-corpus/public/thai_embedded_sample.pdf`)**:
   - Generated valid synthetic corpus PDF containing embedded TrueType font (Tahoma), mixed page dimensions (612x792 portrait, 792x612 landscape), page rotation, and Thai metadata.
 - **Mandatory Round-Trip Acceptance Tests**:
-  - Unit tests in [`tests/unit/export-roundtrip.test.ts`](file:///D:/_Projects/ALLPDF/tests/unit/export-roundtrip.test.ts):
+  - Unit tests in [`tests/unit/export-roundtrip.test.ts`](../tests/unit/export-roundtrip.test.ts):
     - Exported PDF reopened with our own engine (`PdfDocument.open`): page count, dimensions, and rotation deltas match.
     - Exported PDF reopened with `pdf.js` (`pdfjs-dist`): verified `doc.numPages`, metadata Title/Author (`เอกสารทดสอบภาษาไทย`), page dimensions, and page rotation.
     - Pixel-diff verification: compared rasterized baseline pixels against exported page with rotation applied. Measured pixel diff: **0.0000%** (0 different bytes), well within stated tolerance (< 0.05%).
-  - E2E acceptance tests in [`tests/e2e/export-save.spec.ts`](file:///D:/_Projects/ALLPDF/tests/e2e/export-save.spec.ts):
+  - E2E acceptance tests in [`tests/e2e/export-save.spec.ts`](../tests/e2e/export-save.spec.ts):
     - Verified modified document export, Thai filename survival (`เอกสาร_ส่งออก.pdf`), download interception, and round-trip verification through `pdf.js`.
     - Verified File System Access API `showSaveFilePicker` integration when available.
 
@@ -280,11 +280,11 @@
   - Parameterized string interpolation (e.g. `{count}`, `{n}`, `{filename}`).
   - Persisted locale switching via `localStorage` with fallback to `th`.
   - Zero hard-coded user-facing strings remaining in component trees.
-- **Accessible Keyboard Help Drawer ([`HelpDialog.tsx`](file:///D:/_Projects/ALLPDF/src/app/viewer/HelpDialog.tsx))**:
+- **Accessible Keyboard Help Drawer ([`HelpDialog.tsx`](../src/app/viewer/HelpDialog.tsx))**:
   - Modal dialog documenting all keyboard shortcuts categorized by navigation, operations, and history.
   - Triggerable via toolbar button (`[data-testid="help-btn"]`), `F1`, or `?` key.
   - ARIA modal semantics and Escape key dismissal.
-- **Visual Feedback & Toast System ([`ToastContainer.tsx`](file:///D:/_Projects/ALLPDF/src/app/viewer/ToastContainer.tsx), [`ProgressIndicator.tsx`](file:///D:/_Projects/ALLPDF/src/app/viewer/ProgressIndicator.tsx))**:
+- **Visual Feedback & Toast System ([`ToastContainer.tsx`](../src/app/viewer/ToastContainer.tsx), [`ProgressIndicator.tsx`](../src/app/viewer/ProgressIndicator.tsx))**:
   - Floating non-blocking toast notifications for operations (rotate, delete, reorder, merge, split, export, undo/redo).
   - Indeterminate progress indicator with 500ms debounce threshold for long-running operations.
 - **Mobile Responsive Layout**:
@@ -292,8 +292,8 @@
   - Slide-out bottom sheet drawer (`[data-testid="mobile-bottom-sheet"]`) on mobile screens.
   - Multi-touch pinch-to-zoom gesture tracking on the viewport container.
 - **Acceptance & Verification**:
-  - Unit tests in [`tests/unit/i18n.test.ts`](file:///D:/_Projects/ALLPDF/tests/unit/i18n.test.ts): verified 100% key parity between Thai and English, interpolation, and character integrity.
-  - E2E acceptance tests in [`tests/e2e/app-shell-ux.spec.ts`](file:///D:/_Projects/ALLPDF/tests/e2e/app-shell-ux.spec.ts): verified Thai/English language toggle, help modal shortcut listings, toast feedback, and mobile viewport (375×667) bottom sheet behavior.
+  - Unit tests in [`tests/unit/i18n.test.ts`](../tests/unit/i18n.test.ts): verified 100% key parity between Thai and English, interpolation, and character integrity.
+  - E2E acceptance tests in [`tests/e2e/app-shell-ux.spec.ts`](../tests/e2e/app-shell-ux.spec.ts): verified Thai/English language toggle, help modal shortcut listings, toast feedback, and mobile viewport (375×667) bottom sheet behavior.
 
 ### Test Verification Results
 - `pnpm check`:

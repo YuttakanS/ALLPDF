@@ -1,7 +1,7 @@
 # Project: Thai-first PDF Web Toolkit
 
 ## Purpose
-Personal tool for the owner and friends. Non-commercial. No accounts, no analytics.
+Personal tool for the owner and friends. Non-commercial. No accounts. ไม่มีการติดตามรายบุคคล เก็บเฉพาะจำนวนการเข้าชมและจำนวนการใช้ฟีเจอร์แบบรวม ไม่ระบุตัวตน ปิดได้
 
 ## Hard constraints
 - Client-only: all processing in the browser via WebAssembly. No backend. Files never leave the device.
