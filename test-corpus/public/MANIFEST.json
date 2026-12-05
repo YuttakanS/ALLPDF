@@ -1,0 +1,429 @@
+{
+  "about": "Public test corpus of ALLPDF. Every PDF is synthetic and made by the script named in generatedBy; no file holds personal, confidential or third-party content.",
+  "generatedBy": "node scripts/build-corpus.ts",
+  "font": {
+    "name": "Sarabun Regular",
+    "file": "test-corpus/fonts/Sarabun-Regular.ttf",
+    "license": "SIL Open Font License 1.1",
+    "licenseFile": "test-corpus/fonts/OFL.txt",
+    "source": "https://github.com/google/fonts/tree/main/ofl/sarabun (Copyright 2018 The Sarabun Project Authors)",
+    "sha256": "226d4f368fbc0457990ddef2692679badfd2c1a4e89e5ac4d43c10ba7743b2f1"
+  },
+  "files": [
+    {
+      "file": "thai-embedded-subset.pdf",
+      "description": "Thai and Latin text in a Thai font embedded as a subset, with a correct ToUnicode map. A4 portrait and A4 landscape.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 2,
+      "pageSizes": [
+        "595 x 842, rotate 0",
+        "842 x 595, rotate 0"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "correct"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ],
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "bytes": 14192,
+      "sha256": "a9e0741b1a694a584757c43dd5ba99dbfded2170299a66cfa75a99e218084918"
+    },
+    {
+      "file": "thai_embedded_sample.pdf",
+      "description": "Thai text in an embedded subset font, a Thai title in the document information, a Letter portrait page and a Letter landscape page with /Rotate 90.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 2,
+      "pageSizes": [
+        "612 x 792, rotate 0",
+        "792 x 612, rotate 90"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "correct"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ],
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "notes": "Made again in H7 with Sarabun. The file of this name committed in Phase 1 embedded Tahoma, which is not a free font and must not be in this corpus.",
+      "bytes": 14398,
+      "sha256": "15f89ab3eed9097b5037c1e0bef6716c7581af829b6bf8f20c8a45ad6b03aa81"
+    },
+    {
+      "file": "thai-not-embedded.pdf",
+      "description": "The same text with the font named but not embedded: the viewer must choose a font of its own.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 (made for this project, no third-party content)",
+      "pages": 2,
+      "pageSizes": [
+        "595 x 842, rotate 0",
+        "842 x 595, rotate 0"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": false,
+          "subset": false,
+          "toUnicode": "correct"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ],
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "notes": "The glyph ids in the page are those of Sarabun; with another font the picture may show other glyphs. The ToUnicode map is correct.",
+      "bytes": 7215,
+      "sha256": "fa08b7dd58f8f65143e53e2a51200f73a770319567491200d037b0ad7e71b997"
+    },
+    {
+      "file": "thai-tounicode-missing.pdf",
+      "description": "Embedded subset font without a ToUnicode map: the page looks right, but the file does not say which characters the glyphs are.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 2,
+      "pageSizes": [
+        "595 x 842, rotate 0",
+        "842 x 595, rotate 0"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "missing"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ],
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "extractionGives": "depends on the reader: nothing, glyph ids, or characters guessed from the font program",
+      "bytes": 10970,
+      "sha256": "2869a992653a40b5cce95cd1240e96a7e9228b31e9a07569f0b9563a1fe4409f"
+    },
+    {
+      "file": "thai-tounicode-wrong.pdf",
+      "description": "Embedded subset font with a well-formed ToUnicode map that is wrong: every glyph is mapped to a Latin capital letter.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 2,
+      "pageSizes": [
+        "595 x 842, rotate 0",
+        "842 x 595, rotate 0"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "wrong"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ],
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "extractionGives": "Latin capital letters (glyph ids in rising order are mapped to A to Z, again and again)",
+      "bytes": 11582,
+      "sha256": "3616f9e3f147ab1a2c13bd87233038fd00fae1e3321e7a2d71dc0572ce453652"
+    },
+    {
+      "file": "thai-pua-glyphs.pdf",
+      "description": "Embedded subset font whose ToUnicode map gives Private Use Area code points (U+F700 to U+F71A) for marks and two consonants, as old Thai fonts did.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 2,
+      "pageSizes": [
+        "595 x 842, rotate 0",
+        "842 x 595, rotate 0"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "pua"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ],
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "extractionGives": "ภาษาไทยเปนภาษาทมวรรณยกต\nนำใจ ผให กต านะ ปา\nเดกๆ วงเลนทสนามหา ๑๒๓๔๕\nThe quick brown fox 0123456789",
+      "notes": "Mapping used (Thai character -> PUA code point): U+0E0D -> U+F700, U+0E34 -> U+F701, U+0E35 -> U+F702, U+0E36 -> U+F703, U+0E37 -> U+F704, U+0E48 -> U+F70A, U+0E49 -> U+F70B, U+0E4A -> U+F70C, U+0E4B -> U+F70D, U+0E4C -> U+F70E, U+0E10 -> U+F70F, U+0E31 -> U+F710, U+0E47 -> U+F712, U+0E38 -> U+F718, U+0E39 -> U+F719, U+0E3A -> U+F71A",
+      "bytes": 11612,
+      "sha256": "b75cfffce2c00ea59e4c564b067e1c1ff1b818f19f9370f7be78bf752bfaeab2"
+    },
+    {
+      "file": "thai-scanned.pdf",
+      "description": "A page that is only a picture (150 dpi, grey) of the Thai text page, as a scanner gives: no text in the file.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 (made for this project, no third-party content)",
+      "pages": 1,
+      "pageSizes": [
+        "595 x 842, rotate 0"
+      ],
+      "fonts": [],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "extractionGives": "(nothing: the answer for OCR is `text`)",
+      "notes": "The picture is the page of thai-embedded-subset.pdf drawn by MuPDF (glyphs of Sarabun, OFL).",
+      "bytes": 27958,
+      "sha256": "fe28a96538b67f4e5e8627369e98909885c3222aafc1e67350490166e9f49ff5"
+    },
+    {
+      "file": "thai-form.pdf",
+      "description": "The Thai text page with a form: text field \"name\" (value \"Somchai Jaidee\"), empty text field \"note\", check box \"agree\" (ticked).",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 1,
+      "pageSizes": [
+        "595 x 842, rotate 0"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "correct"
+        },
+        {
+          "name": "Helvetica",
+          "embedded": false,
+          "subset": false,
+          "toUnicode": "missing"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "notes": "Field values are Latin: the form fonts are the standard Helvetica and ZapfDingbats, not embedded.",
+      "bytes": 15094,
+      "sha256": "aed7e877d0112055376c4d01935a0400c630bb79617d16c53707526d23fed96e"
+    },
+    {
+      "file": "thai-annotations.pdf",
+      "description": "The Thai text page with a highlight over the first line and a note; both carry Thai text as their content.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 1,
+      "pageSizes": [
+        "595 x 842, rotate 0"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "correct"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "notes": "Annotation contents: \"ข้อความที่เน้น\" (highlight), \"หมายเหตุ: ตรวจคำว่า กตัญญู\" (note).",
+      "bytes": 14985,
+      "sha256": "ca0aa709a48d76f1e50b39b94126842f524417b56af06110dff89170693f2e0b"
+    },
+    {
+      "file": "thai-password.pdf",
+      "description": "The two Thai text pages, protected: the password is needed to open the file.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 for the document (made for this project, no third-party content); the embedded font Sarabun is under the SIL Open Font License 1.1 (test-corpus/fonts/OFL.txt)",
+      "pages": 2,
+      "pageSizes": [
+        "595 x 842, rotate 0",
+        "842 x 595, rotate 0"
+      ],
+      "fonts": [
+        {
+          "name": "Sarabun-Regular",
+          "embedded": true,
+          "subset": true,
+          "toUnicode": "correct"
+        }
+      ],
+      "text": [
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ],
+        [
+          "ภาษาไทยเป็นภาษาที่มีวรรณยุกต์",
+          "น้ำใจ ผู้ใหญ่ กตัญญู ฐานะ ปัญญา",
+          "เด็กๆ วิ่งเล่นที่สนามหญ้า ๑๒๓๔๕",
+          "The quick brown fox 0123456789"
+        ]
+      ],
+      "password": "corpus-1234",
+      "notes": "RC4, 128 bit (an encryption without random parts, so that the file is the same on every run).",
+      "bytes": 14483,
+      "sha256": "348cbb99105d31cff8c9759b96362d5c4609e60dd6cb263d70f3c4ca01e8180d"
+    },
+    {
+      "file": "mixed-sizes.pdf",
+      "description": "Seven pages of different sizes and rotations, each labelled with its size.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 (made for this project, no third-party content)",
+      "pages": 7,
+      "pageSizes": [
+        "595 x 842, rotate 0",
+        "842 x 595, rotate 0",
+        "420 x 595, rotate 0",
+        "1191 x 842, rotate 0",
+        "612 x 792, rotate 0",
+        "595 x 842, rotate 90",
+        "842 x 595, rotate 270"
+      ],
+      "fonts": [
+        {
+          "name": "Helvetica",
+          "embedded": false,
+          "subset": false,
+          "toUnicode": "missing"
+        }
+      ],
+      "text": [
+        [
+          "A4 portrait 595 x 842 rotate 0"
+        ],
+        [
+          "A4 landscape 842 x 595 rotate 0"
+        ],
+        [
+          "A5 portrait 420 x 595 rotate 0"
+        ],
+        [
+          "A3 landscape 1191 x 842 rotate 0"
+        ],
+        [
+          "Letter portrait 612 x 792 rotate 0"
+        ],
+        [
+          "A4 portrait 595 x 842 rotate 90"
+        ],
+        [
+          "A4 landscape 842 x 595 rotate 270"
+        ]
+      ],
+      "bytes": 2880,
+      "sha256": "8643ed9d767fba47655b13e8ef8fdc92f1e35cb7721515eefc9d3bcc68331301"
+    },
+    {
+      "file": "pages-2000.pdf",
+      "description": "2,000 A4 pages, portrait and landscape in turn, each with its number.",
+      "source": "synthetic: scripts/build-corpus.ts",
+      "license": "CC0-1.0 (made for this project, no third-party content)",
+      "pages": 2000,
+      "pageSizes": [
+        "595 x 842, rotate 0 (odd pages)",
+        "842 x 595, rotate 0 (even pages)"
+      ],
+      "fonts": [
+        {
+          "name": "Helvetica",
+          "embedded": false,
+          "subset": false,
+          "toUnicode": "missing"
+        }
+      ],
+      "text": [
+        [
+          "Page N of 2000 (N = 1 … 2000)"
+        ]
+      ],
+      "bytes": 573045,
+      "sha256": "c598cc757426ca0ef8041ff3bd0253ef5f0b6efe6bff983ed94ce57875b87eb9"
+    }
+  ]
+}

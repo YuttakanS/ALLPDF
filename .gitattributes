@@ -4,3 +4,4 @@
 *.png binary
 *.pdf binary
 *.wasm binary
+*.ttf binary
