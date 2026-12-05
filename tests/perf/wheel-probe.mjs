@@ -33,7 +33,7 @@ const trace = arg('trace', false) === true;
 const rotate = Number(arg('rotate', 0));
 const SIZES = { letter: { width: 612, height: 792 }, a4: { width: 595, height: 842 } };
 
-const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
+const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
 const pdf = Buffer.from(createSyntheticPdf({ pageCount: 6, content: true, seed: 5, ...SIZES[size] }));
 
 async function waitIdle(page, timeoutMs = 60_000, quietMs = 500) {

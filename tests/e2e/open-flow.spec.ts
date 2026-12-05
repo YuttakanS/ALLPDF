@@ -193,7 +193,8 @@ test.describe('H1b: open flow', () => {
 
   test('H1b.1: focus stays in the password dialog and returns to the control that had it', async ({ page }) => {
     await page.goto('/');
-    const before = page.getByTestId('load-synthetic-100-btn');
+    // H5: the Open button (the demo button exists in the dev server only)
+    const before = page.getByTestId('upload-btn');
     await before.focus();
     await chooseFile(page, 'locked.pdf', lockedPdf());
     await expect(dialog(page)).toBeVisible({ timeout: 15_000 });

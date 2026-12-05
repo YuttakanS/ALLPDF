@@ -25,6 +25,16 @@ export async function openViaInput(page: Page, buffer: ArrayBuffer, name: string
   });
 }
 
+/**
+ * H5: opens a file of `pageCount` blank Letter pages through the file input, as a user
+ * does. It replaces `page.goto('/?synthetic=N')`, which exists in the dev server only
+ * since H5; the file is the one `?synthetic=N` made (same generator, same options).
+ */
+export async function openBlankPdf(page: Page, pageCount: number, name = 'synthetic.pdf'): Promise<void> {
+  await page.goto('/');
+  await openViaInput(page, createSyntheticPdf({ pageCount, width: 612, height: 792 }), name);
+}
+
 /** H2a: every tile in each mounted page's viewport window is drawn at `zoom`, and no visible part is white. */
 export async function expectSharpAt(page: Page, zoom: number) {
   const debug = await getTileDebug(page);

@@ -47,7 +47,7 @@ const HIDE_CSS = {
   pages: '[data-testid="page-container"]{display:none !important}',
 };
 
-const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
+const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
 const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, label: `PERF-${pages}` }));
 
 async function waitIdle(page, timeoutMs = 120_000, quietMs = 600) {

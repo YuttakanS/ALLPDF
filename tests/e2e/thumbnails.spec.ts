@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openBlankPdf } from '../helpers/tile-checks';
 
 test.describe('Sub-task 1.3: Virtualized Thumbnail Sidebar', () => {
   test('with a 500-page file, DOM node count for thumbnails stays bounded and click-to-jump works', async ({
@@ -7,7 +8,7 @@ test.describe('Sub-task 1.3: Virtualized Thumbnail Sidebar', () => {
     const startTime = Date.now();
 
     // Open 500-page synthetic PDF
-    await page.goto('/?synthetic=500');
+    await openBlankPdf(page, 500);
 
     // 1. Measure main-viewport first page render latency
     const firstPage = page.locator('[data-testid="page-container"][data-page-index="0"]');

@@ -33,7 +33,7 @@ const dprs = String(arg('dprs', '1,2')).split(',').map(Number);
 const runs = Number(arg('runs', 3));
 const label = String(arg('label', ''));
 
-const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
+const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 async function waitIdle(page, timeoutMs = 120_000, quietMs = 600) {

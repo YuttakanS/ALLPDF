@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openBlankPdf } from '../helpers/tile-checks';
 
 test.describe('Sub-task 1.2: Virtualized Tile Renderer & Viewer', () => {
   test('opens a 100-page synthetic PDF, scrolls to end, and asserts virtualization and 60fps responsiveness', async ({
@@ -14,7 +15,7 @@ test.describe('Sub-task 1.2: Virtualized Tile Renderer & Viewer', () => {
 
     // Navigate to viewer with 100-page synthetic PDF
     const startTime = Date.now();
-    await page.goto('/?synthetic=100');
+    await openBlankPdf(page, 100);
 
     // Instrument PerformanceObserver for Long Tasks (>50ms)
     await page.evaluate(() => {

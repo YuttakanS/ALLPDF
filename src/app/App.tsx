@@ -5,32 +5,15 @@ import { DocumentOpener, choosePdfToOpen, type OpenerState } from './state/docum
 import { SessionStore, SessionStoreContext } from './state/session-store';
 import { PdfViewer } from './viewer';
 import { DropZone } from './viewer/DropZone';
-import type { SyntheticReply, SyntheticRequest } from '../workers/synthetic.worker';
 import { Icon } from './viewer/icons';
 
 // Loaded only when a protected file is opened
 const PasswordDialog = lazy(() => import('./viewer/PasswordDialog'));
 
-/**
- * Builds the synthetic demo/test PDF in its own short-lived worker (H2b.1): on the
- * main thread it was a long task right after the page loaded.
- */
-function createSyntheticInWorker(options: SyntheticRequest): Promise<ArrayBuffer> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('../workers/synthetic.worker.ts', import.meta.url), { type: 'module' });
-    const done = () => worker.terminate();
-    worker.onmessage = (event: MessageEvent<SyntheticReply>) => {
-      done();
-      if (event.data.ok) resolve(event.data.buffer);
-      else reject(new Error(event.data.error));
-    };
-    worker.onerror = (event) => {
-      done();
-      reject(new Error(event.message || 'synthetic PDF worker failed'));
-    };
-    worker.postMessage(options);
-  });
-}
+// H5: the demo button and `?synthetic=N` exist in the dev server only. The condition
+// is a build-time constant, so a production build has neither the component nor the
+// PDF generator behind it.
+const DevTools = import.meta.env.DEV ? lazy(() => import('../dev/DevTools')) : null;
 
 /** Inputs, text areas and editable content accept dropped text */
 function isTextField(target: EventTarget | null): boolean {
@@ -88,28 +71,9 @@ export const AppContent: React.FC = () => {
   // Every opened file starts a new session: the store ends the old one (page model,
   // selection, undo history, tile and thumbnail caches) and closes all of its
   // documents in the worker. A file that fails to open leaves the current session.
-  const loadSynthetic = useCallback(
-    (pageCount: number) =>
-      opener.open({
-        name: null,
-        read: () => createSyntheticInWorker({ pageCount, width: 612, height: 792 }),
-      }),
-    [opener]
-  );
-
   useEffect(() => {
     setIsIsolated(window.crossOriginIsolated === true);
-
-    // Support automatic test harness loading via URL query ?synthetic=100
-    const params = new URLSearchParams(window.location.search);
-    const syntheticCount = params.get('synthetic');
-    if (syntheticCount) {
-      const count = parseInt(syntheticCount, 10);
-      if (!isNaN(count) && count > 0) {
-        void loadSynthetic(count);
-      }
-    }
-  }, [loadSynthetic]);
+  }, []);
 
   const submitPassword = useCallback((password: string) => void opener.submitPassword(password), [opener]);
   const cancelPassword = useCallback(() => opener.cancelPassword(), [opener]);
@@ -122,6 +86,7 @@ export const AppContent: React.FC = () => {
   // Each file choice or drop takes a number; a drop whose PDF check finishes after a
   // later choice does nothing (the check reads file headers, so it is async)
   const choice = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -181,18 +146,23 @@ export const AppContent: React.FC = () => {
           <input
             type="file"
             accept="application/pdf"
+            ref={fileInputRef}
             onChange={handleFileChange}
             data-testid="file-input"
             style={{ display: 'none' }}
             id="pdf-upload-input"
           />
-          <label
-            htmlFor="pdf-upload-input"
+          {/* H5: a real button, so the keyboard reaches it (it was a label) */}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
             data-testid="upload-btn"
             style={{
               padding: '6px 12px',
               backgroundColor: '#ffffff',
               color: '#1a73e8',
+              border: 'none',
+              fontFamily: 'inherit',
               borderRadius: '4px',
               cursor: 'pointer',
               fontWeight: 500,
@@ -200,23 +170,13 @@ export const AppContent: React.FC = () => {
             }}
           >
             {t('app.open')}
-          </label>
-
-          <button
-            onClick={() => loadSynthetic(100)}
-            data-testid="load-synthetic-100-btn"
-            style={{
-              padding: '6px 12px',
-              backgroundColor: 'rgba(255,255,255,0.2)',
-              color: '#ffffff',
-              border: '1px solid rgba(255,255,255,0.4)',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontSize: '0.9rem',
-            }}
-          >
-            {t('app.demo100')}
           </button>
+
+          {DevTools && (
+            <Suspense fallback={null}>
+              <DevTools opener={opener} />
+            </Suspense>
+          )}
         </div>
       </header>
 

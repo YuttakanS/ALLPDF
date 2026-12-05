@@ -1,6 +1,6 @@
-/* global process, console, window, performance, PerformanceObserver, URL */
+/* global process, console, window, performance, PerformanceObserver, URL, Buffer */
 // Phase 1H / H2b.1: measurement probe for the long task of `tests/e2e/viewer.spec.ts`
-// (not a test). Runs the same steps as that spec (open `/?synthetic=100`, six jumps
+// (not a test). Runs the same steps as that spec (open a 100-page blank file, six jumps
 // down with 150 ms pauses, then the bottom) under CPU throttling, and reports every
 // long task with its start time and the step it fell in. With --trace it also breaks
 // each long task down into trace events and JavaScript functions.
@@ -24,6 +24,8 @@ const throttle = Number(arg('throttle', 1));
 const dpr = Number(arg('dpr', 1));
 const trace = arg('trace', false) === true;
 const pages = Number(arg('pages', 100));
+const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
+const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, width: 612, height: 792 }));
 
 const summary = [];
 for (let run = 1; run <= runs; run++) {
@@ -45,7 +47,9 @@ for (let run = 1; run <= runs; run++) {
       window.__probeSteps.push({ name: n, at: performance.now() });
     }, name);
 
-  await page.goto(new URL(`/?synthetic=${pages}`, url).href);
+  // H5: `?synthetic=N` exists in the dev server only; the same file goes in by the input
+  await page.goto(new URL('/', url).href);
+  await page.getByTestId('file-input').setInputFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: pdf });
   await step('goto-done');
   const container = page.getByTestId('viewer-container');
   await page.locator('[data-testid="page-container"][data-page-index="0"] canvas').first().waitFor({ timeout: 60_000 });

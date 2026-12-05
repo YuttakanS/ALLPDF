@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openBlankPdf } from '../helpers/tile-checks';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 test.describe('Sub-task 1.6: Export / Save and Round-trip Verification', () => {
@@ -11,7 +12,8 @@ test.describe('Sub-task 1.6: Export / Save and Round-trip Verification', () => {
     });
 
     // Open a 4-page synthetic PDF
-    await page.goto('/?synthetic=4');
+    // H5: opened as a file (H4: the export name comes from the file name)
+    await openBlankPdf(page, 4, 'เอกสาร.pdf');
 
     const firstPage = page.locator('[data-testid="page-container"][data-page-index="0"]');
     await expect(firstPage).toBeVisible({ timeout: 15000 });
@@ -39,7 +41,7 @@ test.describe('Sub-task 1.6: Export / Save and Round-trip Verification', () => {
     const download = await downloadPromise;
     // Verify Thai filename survives and is NFC normalized
     const filename = download.suggestedFilename();
-    expect(filename).toBe('เอกสาร_ส่งออก.pdf');
+    expect(filename).toBe('เอกสาร_แก้ไข.pdf');
     expect(filename).toBe(filename.normalize('NFC'));
 
     // Read exported file stream into buffer
@@ -72,7 +74,7 @@ test.describe('Sub-task 1.6: Export / Save and Round-trip Verification', () => {
 
   test('uses File System Access API showSaveFilePicker when available', async ({ page }) => {
     // Open a 2-page synthetic PDF
-    await page.goto('/?synthetic=2');
+    await openBlankPdf(page, 2, 'เอกสาร.pdf');
 
     // Mock showSaveFilePicker on the page
     await page.evaluate(() => {
@@ -100,7 +102,7 @@ test.describe('Sub-task 1.6: Export / Save and Round-trip Verification', () => {
     // Verify that showSaveFilePicker was invoked with normalized Thai name
     await expect.poll(async () => {
       return page.evaluate(() => (window as unknown as { __savedFilename?: string }).__savedFilename);
-    }).toBe('เอกสาร_ส่งออก.pdf');
+    }).toBe('เอกสาร_แก้ไข.pdf');
 
     // Verify bytes were written through the stream
     const bytesLength = await page.evaluate(() => (window as unknown as { __savedBytesLength?: number }).__savedBytesLength);

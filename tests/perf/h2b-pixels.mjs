@@ -20,7 +20,7 @@ function arg(name, fallback) {
   return i === -1 ? fallback : process.argv[i + 1];
 }
 
-const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
+const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
 
 const DOCS = {
   portrait: () => createSyntheticPdf({ pageCount: 100, content: true, label: 'PIX', seed: 3 }),

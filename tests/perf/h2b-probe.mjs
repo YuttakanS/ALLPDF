@@ -42,7 +42,7 @@ const label = String(arg('label', ''));
 const scrollFrames = Number(arg('scroll-frames', 30));
 const cdpPort = Number(arg('cdp-port', 9339));
 
-const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
+const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
 const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, label: `PERF-${pages}` }));
 
 // ---- static server for a built folder ------------------------------------------

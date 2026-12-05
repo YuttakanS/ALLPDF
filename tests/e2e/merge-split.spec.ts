@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openBlankPdf } from '../helpers/tile-checks';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 
 test.describe('Sub-task 1.5: Merge and Split', () => {
@@ -6,7 +7,7 @@ test.describe('Sub-task 1.5: Merge and Split', () => {
     page,
   }) => {
     // 1. Open initial document with 3 pages
-    await page.goto('/?synthetic=3');
+    await openBlankPdf(page, 3);
 
     const firstPage = page.locator('[data-testid="page-container"][data-page-index="0"]');
     await expect(firstPage).toBeVisible({ timeout: 15000 });

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { openViaInput } from '../helpers/tile-checks';
+import { openViaInput, openBlankPdf } from '../helpers/tile-checks';
 
 /**
  * Phase 1H / H4: the split and help dialogs are modal for the keyboard (Escape, Tab
@@ -8,7 +8,7 @@ import { openViaInput } from '../helpers/tile-checks';
  */
 
 async function openThreePages(page: Page): Promise<void> {
-  await page.goto('/?synthetic=3');
+  await openBlankPdf(page, 3);
   await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toBeVisible({ timeout: 15000 });
   await expect(page.getByTestId('page-count')).toHaveText(/3\s*$/);
 }

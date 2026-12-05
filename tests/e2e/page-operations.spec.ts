@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { openBlankPdf } from '../helpers/tile-checks';
 
 test.describe('Sub-task 1.4: Page Model & Operations', () => {
   test('rotate, delete, reorder, and undo/redo in both main view and thumbnails', async ({
     page,
   }) => {
     // Open a 10-page synthetic PDF
-    await page.goto('/?synthetic=10');
+    await openBlankPdf(page, 10);
 
     // Wait for first page to be visible
     const firstPage = page.locator('[data-testid="page-container"][data-page-index="0"]');

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openBlankPdf } from '../helpers/tile-checks';
 
 /**
  * Phase 1H / H2a.1: F1 and `?` toggle the Help dialog both ways. H1b.1 blocked every
@@ -7,7 +8,7 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 async function openThreePages(page: Page): Promise<void> {
-  await page.goto('/?synthetic=3');
+  await openBlankPdf(page, 3);
   await expect(page.locator('[data-testid="page-container"][data-page-index="0"]')).toBeVisible({ timeout: 15000 });
   await expect(page.getByTestId('page-count')).toHaveText(/3\s*$/);
 }

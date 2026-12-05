@@ -29,7 +29,7 @@ const runs = Number(arg('runs', 3));
 const label = String(arg('label', ''));
 const cdpPort = Number(arg('cdp-port', 9341));
 
-const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
+const { createSyntheticPdf } = await import('../../src/dev/synthetic-pdf.ts');
 // A4 portrait
 const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, width: 595, height: 842, label: `H3-${pages}` }));
 

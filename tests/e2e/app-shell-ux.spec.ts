@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { openBlankPdf } from '../helpers/tile-checks';
 
 test.describe('Sub-task 1.7: App Shell, Localization, Help & Responsive Mobile UX', () => {
   test('switches language, verifies help dialog shortcuts, tests toast notifications, and validates mobile viewport', async ({
     page,
   }) => {
     // 1. Open app with a 3-page synthetic PDF
-    await page.goto('/?synthetic=3');
+    await openBlankPdf(page, 3);
 
     const firstPage = page.locator('[data-testid="page-container"][data-page-index="0"]');
     await expect(firstPage).toBeVisible({ timeout: 15000 });
