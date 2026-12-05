@@ -128,6 +128,19 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
 - เกณฑ์เสร็จ: test a และ f ถอด `test.fail()` แล้วผ่าน; e2e เดิมทุกตัวผ่านโดยไม่แก้ assertion; ชื่อเอกสารหลักใน sidebar เป็นชื่อไฟล์จริง; `PdfViewer.tsx` เหลือไม่เกิน ~300 บรรทัด; unit test ของ store ครอบคลุมเปิด → แก้ → เปิดไฟล์ใหม่ → state กลับค่าเริ่มต้น
 - Performance: component subscribe เฉพาะ slice ที่ใช้; ระหว่าง scroll toolbar และ sidebar render ใหม่เฉพาะเมื่อหน้าปัจจุบันเปลี่ยน ไม่ใช่ทุก scroll event (วัดด้วยตัวนับ render ใน build metrics); ตัวเลข baseline อื่นต้องไม่แย่ลง
 
+- จุดที่ต่างจากแผนและรับแล้ว (review รอบ 1): ใช้ React state แทน store 2 จุด — `App.tsx` เก็บตัวระบุ session (mount ผ่าน store แบบ sync ทำให้ `viewer.spec.ts:75` ล้ม) และตัวนับ tile ใช้ state แบบ batch (ผ่าน store ทำให้ render ต่อ tile ที่ DPR 2 ขึ้นจาก 2.8 เป็น 8.8) ให้ H2 ทบทวนอีกครั้งตอนแก้บั๊ก c
+
+### H1a.1 เก็บข้อพบจาก review ของ H1a (ทำเป็น commit แรกของงาน H1b)
+- งาน:
+  1. `docs/LOG.md` (บรรทัด ~357, 373, 416): ถอนข้ออ้างว่ากลุ่ม "เปิดเร็ว" เกิดเฉพาะตอนมี test อื่นรันขนาน — Reviewer รัน perf เดี่ยวที่ `d6ba8ad` แล้วยังพบกลุ่มเร็ว 1 ใน 6 ตัวอย่าง ให้เขียนว่าสาเหตุยังไม่ทราบ
+  2. `src/app/state/use-viewer-commands.ts` (merge, export, split): จำ session ตอนเริ่มคำสั่ง async เมื่อคำสั่งจบถ้า session ปัจจุบันไม่ใช่ตัวเดิม ต้องไม่เขียน state, busy flag หรือ toast ลง session ใหม่ และเอกสารที่เปิดค้างเพื่อ merge ต้องถูกปิดใน worker
+  3. `src/app/App.tsx` (เปิดไฟล์): ใช้ ticket นับลำดับ ไฟล์ที่ผู้ใช้เลือกล่าสุดเป็นผู้ชนะเสมอ ผลของการเปิดที่เก่ากว่าถูกทิ้งและเอกสารนั้นถูกปิดใน worker
+  4. Comment ที่ guard ใน `PdfViewer.tsx` อธิบายว่า `session` และ `tileRenderCount` มีสองแหล่งเพราะอะไร
+  5. `playwright.config.ts`: กันการรันซ้อนที่ build `dist-metrics` ทับกัน หรือเขียนข้อจำกัดนี้ใน LOG ถ้าแก้ไม่คุ้ม
+- ไฟล์: `docs/LOG.md`, `src/app/state/use-viewer-commands.ts`, `src/app/state/session-store.ts`, `src/app/App.tsx`, `src/app/viewer/PdfViewer.tsx`, `tests/unit/session-store.test.ts`, `playwright.config.ts`
+- เกณฑ์เสร็จ: unit test ที่ควบคุมลำดับ resolve ของ promise เอง (ไม่พึ่งเวลา) ครอบ 3 กรณี — merge/export/split ที่จบหลังเปิดไฟล์ใหม่ไม่เปลี่ยน session ใหม่และไม่ขึ้น toast; เปิดไฟล์ A (ช้า) แล้ว B (เร็ว) ได้ B; เปิด A (เร็ว) แล้ว B (ช้า) ได้ B; ทุกกรณี worker เหลือเอกสารของ session ปัจจุบันเท่านั้น; test ต้องล้มเมื่อรันกับโค้ดก่อนแก้ (ระบุในรายงานว่าลองแล้ว)
+- Performance: ไม่เพิ่ม render; baseline ไม่แย่ลง
+
 ### H1b Drop zone, dialog รหัสผ่าน และข้อความ error
 - งาน: drop zone ตอนยังไม่มีเอกสาร (และกัน browser เปิดไฟล์ทับหน้าเว็บ); dialog ถามรหัสผ่าน ลองใหม่ได้เมื่อรหัสผิด ยกเลิกได้; แปลง typed error ทุกชนิดเป็นข้อความ i18n ไทย/อังกฤษ
 - ไฟล์: `src/app/viewer/DropZone.tsx` (ใหม่), `src/app/viewer/PasswordDialog.tsx` (ใหม่), `src/app/errors/error-messages.ts` (ใหม่), `src/app/App.tsx`, `src/app/i18n/th.ts`, `src/app/i18n/en.ts`, `tests/e2e/open-flow.spec.ts` (ใหม่), `tests/e2e/h0-bugs.metrics.spec.ts`
@@ -144,7 +157,7 @@ Branch: `phase-1h` · ขึ้นกับ: ไม่มี
   6. จำกัดขนาด canvas ให้ครอบเฉพาะส่วนที่มองเห็นของหน้า ไม่ใช่ทั้งหน้า
   7. Scroll handler ผ่าน `requestAnimationFrame`, หาหน้าปัจจุบันด้วย binary search
 - ไฟล์: `src/app/viewer/tile-scheduler.ts` (ใหม่), `src/app/viewer/PageView.tsx`, `src/app/viewer/tile-cache.ts`, `src/workers/pdf.worker.ts`, `src/workers/request-queue.ts` (ใหม่), `src/shared/protocol.ts`, `src/engine/worker-client.ts`, `src/engine/PdfDocument.ts`, `docs/ADR-002-RENDER-PIPELINE.md` (ใหม่)
-- เกณฑ์เสร็จ: render ต่อ tile ≤ 1.1; scroll เร็วจากหน้า 1 ถึง 500 แล้วคิว worker ว่างภายใน 1 วินาทีหลังหยุด; หน้าที่หมุน 90/180/270 ที่ซูม 400% ไม่มีพื้นที่ขาว (pixel test); ซูม 400% ที่ DPR 2 backing store รวม ≤ 256 MB; ไม่มี long task > 50 ms ทั้งระหว่าง scroll, zoom และตอนเปิดไฟล์ 500 หน้า (baseline H0: 128 ms ตอนเปิด); render ต่อ tile ตอนเปิดไฟล์ไม่แบ่งเป็นสองกลุ่มอีก (baseline H0: 1.8 และ 8.0)
+- เกณฑ์เสร็จ: render ต่อ tile ≤ 1.1; scroll เร็วจากหน้า 1 ถึง 500 แล้วคิว worker ว่างภายใน 1 วินาทีหลังหยุด; หน้าที่หมุน 90/180/270 ที่ซูม 400% ไม่มีพื้นที่ขาว (pixel test); ซูม 400% ที่ DPR 2 backing store รวม ≤ 256 MB; ไม่มี long task > 50 ms ทั้งระหว่าง scroll, zoom และตอนเปิดไฟล์ 500 หน้า (baseline H0: 128 ms ตอนเปิด; หลัง H1a: 84–123 ms) โดยมี assertion ใน e2e ที่วัด long task ตอนเปิดจริง เพราะ `viewer.spec.ts:75` ไม่จับเฟรม ~55 ms ตอน mount แล้ว; render ต่อ tile ตอนเปิดไฟล์ไม่แบ่งเป็นสองกลุ่มอีก (baseline H0: 1.8 และ 8.0)
 - Performance: นี่คือ task หลักด้าน performance ของทั้งโปรเจกต์ ต้องแนบตัวเลขก่อน/หลังใน ADR-002
 
 ### H3 หน่วยความจำและวงจรชีวิต
@@ -467,7 +480,8 @@ flowchart LR
 | Task | สถานะ |
 |---|---|
 | H0 Baseline และเครื่องมือวัด | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — ยืนยันบั๊ก a–f ครบ 6 ข้อ; ข้อพบย้ายไป H0.1 |
-| H0.1 + H1a Session store | ส่งให้ Builder แล้ว |
-| H1b → H2 → H3 → H4 → H5 → H6 (+R7a) → H7 | รอ |
+| H0.1 + H1a Session store | ผ่าน review รอบ 1 แบบมีเงื่อนไข (ไม่มี Critical) — บั๊ก a และ f แก้แล้ว; `PdfViewer.tsx` 970 → 242 บรรทัด; ข้อพบ 3 ข้อย้ายไป H1a.1 |
+| H1a.1 + H1b Drop zone, dialog รหัสผ่าน, ข้อความ error | ส่งให้ Builder แล้ว |
+| H2 → H3 → H4 → H5 → H6 (+R7a) → H7 | รอ |
 
 ลำดับหลังจบ 1H: Phase 1.5 เป็นสายหลัก คู่ขนานกับ R1 → R7b → R7c → R7d
