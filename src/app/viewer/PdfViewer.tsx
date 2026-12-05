@@ -54,13 +54,20 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
 
   // Keyboard shortcuts. H1b.1: none while a dialog is open (password, help, split):
   // keys belong to the dialog then, and e.g. Delete must not remove a page behind it.
+  // H2a.1: the exception is F1/? while Help is the only open dialog, so the key that
+  // opened Help closes it again.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
         return;
       }
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-      if (e.key === 'F1' || (e.key === '?' && !e.ctrlKey && !e.metaKey)) {
+      const isHelpKey = e.key === 'F1' || (e.key === '?' && !e.ctrlKey && !e.metaKey);
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs.length > 0) {
+        const onlyHelpOpen = dialogs.length === 1 && dialogs[0]?.getAttribute('data-testid') === 'help-dialog';
+        if (!(isHelpKey && onlyHelpOpen)) return;
+      }
+      if (isHelpKey) {
         e.preventDefault();
         store.toggleFlag('showHelpDialog');
         return;
