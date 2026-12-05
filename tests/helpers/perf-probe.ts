@@ -16,6 +16,7 @@ type ProbeWindow = Window & {
     metrics: (reset?: boolean) => Promise<ClientMetricsSnapshot>;
     renders?: (reset?: boolean) => Record<string, number>;
     tiles?: (reset?: boolean) => TileDebugSnapshot;
+    failNextTiles?: (n: number) => void;
   };
   __h0LongTasks?: LongTaskEntry[];
   __h0FileChangeAt?: number;
@@ -257,6 +258,15 @@ export async function getTileDebug(page: Page, reset = false): Promise<TileDebug
     if (!hook) throw new Error('window.__ALLPDF_DEBUG__.tiles missing: not an H2a metrics build');
     return hook(r);
   }, reset);
+}
+
+/** H2a.1: the next `n` tile requests fail as if the worker had failed (metrics build). */
+export async function failNextTiles(page: Page, n: number): Promise<void> {
+  await page.evaluate((count) => {
+    const hook = (window as ProbeWindow).__ALLPDF_DEBUG__?.failNextTiles;
+    if (!hook) throw new Error('window.__ALLPDF_DEBUG__.failNextTiles missing: not an H2a.1 metrics build');
+    hook(count);
+  }, n);
 }
 
 /** Source page indices of the page containers that overlap the visible viewer area. */

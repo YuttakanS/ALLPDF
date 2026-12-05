@@ -18,6 +18,13 @@ import type { TileCache } from './tile-cache';
  * - nothing is kept for a tile nobody wants: a cancelled queued tile is removed, and
  *   the scheduler only holds the queue and the requests in flight.
  *
+ * H2a.1: a failed render is tried again by the scheduler itself (the page does not
+ * re-run its effect until scroll or zoom), at most `maxRetries` times with a growing
+ * delay, while somebody still wants the tile. A request the worker does not answer
+ * within `requestTimeoutMs` counts as failed and frees its slot. Timers: one per
+ * request at the worker (at most `maxInFlight`) and one shared retry timer; queued
+ * tiles have none.
+ *
  * The tile key must describe everything that changes the tile image (session,
  * document, page, rotation, zoom, device pixel ratio, tile position); see `tileKey`.
  */
@@ -32,7 +39,7 @@ export interface TileRequest {
 export interface TileListener {
   /** The tile is in the cache; draw it now (the bitmap stays owned by the cache). */
   onTile: (bitmap: ImageBitmap) => void;
-  /** Rendering failed; the tile may be asked for again later. */
+  /** Rendering failed and the retries are used up; the tile may be asked for again later. */
   onError?: (err: unknown) => void;
 }
 
@@ -46,9 +53,15 @@ export interface TileSchedulerOptions {
   maxInFlight?: number;
   /** Called once per tile rendered by the worker and stored */
   onTileRendered?: () => void;
+  /** Tries after the first failed one (default `DEFAULT_MAX_RETRIES`) */
+  maxRetries?: number;
+  /** Retry n waits `retryDelayMs * n` after the failure (default `DEFAULT_RETRY_DELAY_MS`) */
+  retryDelayMs?: number;
+  /** A request not answered after this counts as failed (default `DEFAULT_REQUEST_TIMEOUT_MS`) */
+  requestTimeoutMs?: number;
 }
 
-/** Counters of the scheduler (tests, metrics build). */
+/** Counters of the scheduler (tests, metrics build only: `stats` is null in production). */
 export interface TileSchedulerStats {
   requested: number;
   sent: number;
@@ -60,15 +73,51 @@ export interface TileSchedulerStats {
   storedWithoutListener: number;
   discardedAfterDispose: number;
   failed: number;
+  retried: number;
+  timedOut: number;
+  lateAnswers: number;
 }
 
 interface Job {
   request: TileRequest;
   listeners: Set<TileListener>;
+  /** At the worker now */
   sent: boolean;
+  /** Number of the latest try; an answer to an older try is stale */
+  attempt: number;
+  failures: number;
+  /** Not sent again before this time (`Date.now()`), after a failure */
+  retryAt: number;
+  /** Timeout of the request at the worker */
+  timer: ReturnType<typeof setTimeout> | null;
 }
 
 export const DEFAULT_MAX_IN_FLIGHT = 4;
+export const DEFAULT_MAX_RETRIES = 2;
+export const DEFAULT_RETRY_DELAY_MS = 250;
+/**
+ * Far above a normal tile render (tens of ms; a few hundred on a slow machine behind
+ * other requests), so a slow answer is not mistaken for a lost one and rendered twice.
+ */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
+function emptyStats(): TileSchedulerStats {
+  return {
+    requested: 0,
+    sent: 0,
+    joined: 0,
+    cacheHits: 0,
+    cancelledBeforeSend: 0,
+    cancelledInFlight: 0,
+    delivered: 0,
+    storedWithoutListener: 0,
+    discardedAfterDispose: 0,
+    failed: 0,
+    retried: 0,
+    timedOut: 0,
+    lateAnswers: 0,
+  };
+}
 
 /**
  * Cache key of a tile. `zoom` and `dpr` are rounded so that float noise does not
@@ -92,30 +141,28 @@ export class TileScheduler {
   private inFlight = 0;
   private disposed = false;
   private readonly maxInFlight: number;
+  private readonly maxRetries: number;
+  private readonly retryDelayMs: number;
+  private readonly requestTimeoutMs: number;
   private readonly onTileRendered: (() => void) | undefined;
-  readonly stats: TileSchedulerStats = {
-    requested: 0,
-    sent: 0,
-    joined: 0,
-    cacheHits: 0,
-    cancelledBeforeSend: 0,
-    cancelledInFlight: 0,
-    delivered: 0,
-    storedWithoutListener: 0,
-    discardedAfterDispose: 0,
-    failed: 0,
-  };
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimerAt = Infinity;
+  /** H2a.1: counters exist in the metrics build and tests only */
+  readonly stats: TileSchedulerStats | null = __ALLPDF_METRICS__ ? emptyStats() : null;
 
   constructor(
     private readonly cache: TileCache,
     options: TileSchedulerOptions = {}
   ) {
     this.maxInFlight = Math.max(1, options.maxInFlight ?? DEFAULT_MAX_IN_FLIGHT);
+    this.maxRetries = Math.max(0, options.maxRetries ?? DEFAULT_MAX_RETRIES);
+    this.retryDelayMs = Math.max(0, options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS);
+    this.requestTimeoutMs = Math.max(1, options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
     this.onTileRendered = options.onTileRendered;
     if (__ALLPDF_METRICS__) noteDebugScheduler(this);
   }
 
-  /** Requests waiting here plus requests at the worker */
+  /** Requests waiting here (also for a retry) plus requests at the worker */
   get pending(): number {
     return this.jobs.size;
   }
@@ -127,7 +174,7 @@ export class TileScheduler {
   /** The cached tile, if any (does not request it). */
   cached(key: string): ImageBitmap | undefined {
     const bitmap = this.cache.get(key);
-    if (bitmap) this.stats.cacheHits++;
+    if (__ALLPDF_METRICS__ && bitmap) this.count('cacheHits');
     return bitmap;
   }
 
@@ -136,13 +183,13 @@ export class TileScheduler {
    * tile is stored, unless the ticket is cancelled first.
    */
   request(request: TileRequest, listener: TileListener): TileTicket {
-    this.stats.requested++;
+    if (__ALLPDF_METRICS__) this.count('requested');
     if (this.disposed) return { cancel: () => undefined };
     let job = this.jobs.get(request.key);
     if (job) {
-      this.stats.joined++;
+      if (__ALLPDF_METRICS__) this.count('joined');
     } else {
-      job = { request, listeners: new Set(), sent: false };
+      job = { request, listeners: new Set(), sent: false, attempt: 0, failures: 0, retryAt: 0, timer: null };
       this.jobs.set(request.key, job);
     }
     job.listeners.add(listener);
@@ -154,76 +201,159 @@ export class TileScheduler {
   /** Ends the session's requests: queued ones are dropped, late results are closed. */
   dispose(): void {
     this.disposed = true;
-    for (const job of this.jobs.values()) job.listeners.clear();
+    for (const job of this.jobs.values()) {
+      job.listeners.clear();
+      if (job.timer) clearTimeout(job.timer);
+      job.timer = null;
+    }
     this.jobs.clear();
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retryTimerAt = Infinity;
+  }
+
+  private count(key: keyof TileSchedulerStats): void {
+    if (this.stats) this.stats[key]++;
   }
 
   private cancel(job: Job, listener: TileListener): void {
     if (!job.listeners.delete(listener) || job.listeners.size > 0) return;
     if (!job.sent) {
-      // Nobody wants it and the worker has not seen it: forget it
+      // Nobody wants it and the worker is not rendering it (queued, or waiting for a
+      // retry): forget it
       if (this.jobs.get(job.request.key) === job) this.jobs.delete(job.request.key);
-      this.stats.cancelledBeforeSend++;
+      if (__ALLPDF_METRICS__) this.count('cancelledBeforeSend');
     } else {
       // Already at the worker: the result will still be cached when it arrives
-      this.stats.cancelledInFlight++;
+      if (__ALLPDF_METRICS__) this.count('cancelledInFlight');
     }
   }
 
   private pump(): void {
-    if (this.inFlight >= this.maxInFlight) return;
+    if (this.disposed) return;
+    const now = Date.now();
+    let nextRetryAt = Infinity;
     for (const job of this.jobs.values()) {
-      if (this.inFlight >= this.maxInFlight) return;
-      if (!job.sent) this.send(job);
+      if (job.sent) continue;
+      if (job.retryAt > now) {
+        nextRetryAt = Math.min(nextRetryAt, job.retryAt);
+        continue;
+      }
+      // Full: keep looking only for retry times (a finishing request pumps again)
+      if (this.inFlight < this.maxInFlight) this.send(job);
     }
+    if (nextRetryAt < Infinity) this.wakeAt(nextRetryAt, now);
+  }
+
+  /** One shared timer for all tiles waiting for a retry */
+  private wakeAt(at: number, now: number): void {
+    if (this.retryTimer && this.retryTimerAt <= at) return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimerAt = at;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.retryTimerAt = Infinity;
+      this.pump();
+    }, at - now);
   }
 
   private send(job: Job): void {
     job.sent = true;
+    const attempt = ++job.attempt;
     this.inFlight++;
-    this.stats.sent++;
+    if (__ALLPDF_METRICS__) this.count(job.failures > 0 ? 'retried' : 'sent');
+    job.timer = setTimeout(() => this.timeOut(job, attempt), this.requestTimeoutMs);
     let promise: Promise<PageRenderTileResult>;
-    try {
-      promise = job.request.render();
-    } catch (err) {
-      promise = Promise.reject(err);
+    if (__ALLPDF_METRICS__ && takeDebugForcedFailure()) {
+      // Fails a moment later, like a worker that fails while rendering (after the view settled)
+      promise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('forced tile failure (metrics hook failNextTiles)')), 200)
+      );
+    } else {
+      try {
+        promise = job.request.render();
+      } catch (err) {
+        promise = Promise.reject(err);
+      }
     }
     promise.then(
-      (res) => this.finish(job, res, null),
-      (err: unknown) => this.finish(job, null, err)
+      (res) => this.finish(job, attempt, res, null),
+      (err: unknown) => this.finish(job, attempt, null, err)
     );
   }
 
-  private finish(job: Job, res: PageRenderTileResult | null, err: unknown): void {
+  /** Frees the slot of a try at the worker (answered or timed out). */
+  private release(job: Job): void {
+    job.sent = false;
     this.inFlight--;
-    const key = job.request.key;
-    const current = this.jobs.get(key) === job;
-    if (current) this.jobs.delete(key);
-    const bitmap = res?.bitmap ?? null;
+    if (job.timer) clearTimeout(job.timer);
+    job.timer = null;
+  }
 
-    if (this.disposed || !current) {
-      // The session ended (its cache is gone) while the tile was rendered
+  private timeOut(job: Job, attempt: number): void {
+    job.timer = null;
+    if (!job.sent || job.attempt !== attempt) return;
+    this.release(job);
+    if (__ALLPDF_METRICS__) this.count('timedOut');
+    this.fail(job, new Error(`tile request not answered within ${this.requestTimeoutMs} ms`));
+  }
+
+  private finish(job: Job, attempt: number, res: PageRenderTileResult | null, err: unknown): void {
+    const bitmap = res?.bitmap ?? null;
+    if (job.attempt !== attempt) {
+      // An older try that timed out; a newer try is at the worker
       bitmap?.close();
-      this.stats.discardedAfterDispose++;
       return;
     }
+    if (job.sent) {
+      this.release(job);
+    } else {
+      // Answer after the timeout, before the retry was sent: still good to use
+      if (__ALLPDF_METRICS__) this.count('lateAnswers');
+      job.failures = Math.max(0, job.failures - 1);
+    }
+    const key = job.request.key;
+    const current = this.jobs.get(key) === job;
 
-    if (!bitmap) {
-      this.stats.failed++;
-      for (const l of job.listeners) l.onError?.(err ?? new Error('tile without bitmap'));
+    if (this.disposed || !current) {
+      // The session ended (its cache is gone), or the tile was given up / cancelled
+      bitmap?.close();
+      if (__ALLPDF_METRICS__) this.count('discardedAfterDispose');
       this.pump();
       return;
     }
 
+    if (!bitmap) {
+      this.fail(job, err ?? new Error('tile without bitmap'));
+      return;
+    }
+
+    this.jobs.delete(key);
     const stored = this.cache.set(key, bitmap);
     this.onTileRendered?.();
-    if (job.listeners.size === 0) this.stats.storedWithoutListener++;
+    if (__ALLPDF_METRICS__ && job.listeners.size === 0) this.count('storedWithoutListener');
     for (const l of job.listeners) {
-      this.stats.delivered++;
+      if (__ALLPDF_METRICS__) this.count('delivered');
       l.onTile(bitmap);
     }
     // A tile larger than the whole cache is not kept: close it once it is drawn
     if (!stored) bitmap.close();
+    this.pump();
+  }
+
+  /** A try failed (error or timeout): retry later while wanted, else tell the listeners. */
+  private fail(job: Job, err: unknown): void {
+    job.failures++;
+    const key = job.request.key;
+    if (this.disposed || this.jobs.get(key) !== job) return;
+    if (job.listeners.size > 0 && job.failures <= this.maxRetries) {
+      job.retryAt = Date.now() + this.retryDelayMs * job.failures;
+      this.pump();
+      return;
+    }
+    this.jobs.delete(key);
+    if (__ALLPDF_METRICS__) this.count('failed');
+    for (const l of job.listeners) l.onError?.(err);
     this.pump();
   }
 }
@@ -252,17 +382,30 @@ function noteDebugScheduler(s: TileScheduler): void {
   debugScheduler = s;
 }
 
+/** e2e: the next `n` tile requests fail as if the worker had failed (`failNextTiles(n)`) */
+let debugFailNext = 0;
+
+function takeDebugForcedFailure(): boolean {
+  if (debugFailNext <= 0) return false;
+  debugFailNext--;
+  return true;
+}
+
 if (__ALLPDF_METRICS__ && typeof window !== 'undefined') {
   const w = window as unknown as { __ALLPDF_DEBUG__?: Record<string, unknown> };
   w.__ALLPDF_DEBUG__ = Object.assign(w.__ALLPDF_DEBUG__ ?? {}, {
     tiles: (reset?: boolean) => {
       const s = debugScheduler;
+      const stats = s?.stats ?? null;
       const snapshot = {
-        scheduler: s ? { ...s.stats, pending: s.pending, inFlight: s.sentAndUnfinished } : null,
+        scheduler: s && stats ? { ...stats, pending: s.pending, inFlight: s.sentAndUnfinished } : null,
         pages: Array.from(tileDebugPages?.values() ?? [], (f) => f()),
       };
-      if (reset && s) for (const k of Object.keys(s.stats) as Array<keyof TileSchedulerStats>) s.stats[k] = 0;
+      if (reset && stats) for (const k of Object.keys(stats) as Array<keyof TileSchedulerStats>) stats[k] = 0;
       return snapshot;
+    },
+    failNextTiles: (n: number) => {
+      debugFailNext = Math.max(0, Math.floor(n));
     },
   });
 }

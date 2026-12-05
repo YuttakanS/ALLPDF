@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TileCache } from '../../src/app/viewer/tile-cache';
-import { TileScheduler, tileKey, type TileListener } from '../../src/app/viewer/tile-scheduler';
+import {
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  TileScheduler,
+  tileKey,
+  type TileListener,
+} from '../../src/app/viewer/tile-scheduler';
 import type { PageRenderTileResult } from '../../src/shared/protocol';
 
 /** Phase 1H / H2a: the tile request manager. Every render is a promise the test settles. */
@@ -53,7 +58,7 @@ describe('H2a: TileScheduler', () => {
     s.request({ key: 'k1', render: worker.render('k1') }, b);
     s.request({ key: 'k1', render: worker.render('k1') }, a);
     expect(worker.keys()).toEqual(['k1']);
-    expect(s.stats.joined).toBe(2);
+    expect(s.stats?.joined).toBe(2);
 
     const bm = bitmap();
     worker.calls[0]!.resolve(bm);
@@ -102,7 +107,7 @@ describe('H2a: TileScheduler', () => {
 
     offscreen.cancel();
     expect(s.pending).toBe(1); // no memory kept for the cancelled tile
-    expect(s.stats.cancelledBeforeSend).toBe(1);
+    expect(s.stats?.cancelledBeforeSend).toBe(1);
 
     worker.calls[0]!.resolve(bitmap());
     await flush();
@@ -118,7 +123,7 @@ describe('H2a: TileScheduler', () => {
     s.request({ key: 'k', render: worker.render('k') }, listener());
     t1.cancel();
     expect(s.pending).toBe(2);
-    expect(s.stats.cancelledBeforeSend).toBe(0);
+    expect(s.stats?.cancelledBeforeSend).toBe(0);
   });
 
   it('a tile cancelled while the worker renders it is cached but not drawn', async () => {
@@ -134,7 +139,7 @@ describe('H2a: TileScheduler', () => {
     expect(l.tiles).toEqual([]);
     expect(cache.get('k')).toBe(bm);
     expect(bm.close).not.toHaveBeenCalled();
-    expect(s.stats.storedWithoutListener).toBe(1);
+    expect(s.stats?.storedWithoutListener).toBe(1);
   });
 
   it('after dispose (session ended) late results are closed and never drawn or cached', async () => {
@@ -161,7 +166,8 @@ describe('H2a: TileScheduler', () => {
 
   it('a failed render reaches the listener and the tile can be asked for again', async () => {
     const worker = fakeWorker();
-    const s = new TileScheduler(new TileCache());
+    // H2a.1: without retries the first failure is final
+    const s = new TileScheduler(new TileCache(), { maxRetries: 0 });
     const l = listener();
     s.request({ key: 'k', render: worker.render('k') }, l);
     worker.calls[0]!.reject(new Error('worker failed'));
@@ -203,5 +209,126 @@ describe('H2a: TileScheduler', () => {
     expect(new Set([key, ...variants]).size).toBe(9);
     // Float noise in the zoom does not make a new key
     expect(tileKey({ ...base, zoom: 1 + 0.15 })).toBe(tileKey({ ...base, zoom: 1.15 }));
+  });
+});
+
+describe('H2a.1: TileScheduler retry and timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a tile whose first render fails is rendered again on its own and drawn (no scroll needed)', async () => {
+    vi.useFakeTimers();
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache());
+    const l = listener();
+    s.request({ key: 'k', render: worker.render('k') }, l);
+    worker.calls[0]!.reject(new Error('worker failed'));
+    // Nobody calls request() again (the page is not scrolled or zoomed)
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(worker.keys()).toEqual(['k', 'k']);
+    expect(l.errors).toEqual([]);
+
+    const bm = bitmap();
+    worker.calls[1]!.resolve(bm);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(l.tiles).toEqual([bm]);
+    expect(l.errors).toEqual([]);
+    expect(s.pending).toBe(0);
+    expect(s.sentAndUnfinished).toBe(0);
+  });
+
+  it('a tile that always fails is retried the set number of times, then given up', async () => {
+    vi.useFakeTimers();
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache(), { maxRetries: 2 });
+    const l = listener();
+    s.request({ key: 'k', render: worker.render('k') }, l);
+    let tries = 0;
+    for (let i = 0; i < 10; i++) {
+      for (const c of worker.calls.splice(0)) {
+        tries++;
+        c.reject(new Error(`fail ${i}`));
+      }
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    expect(tries).toBe(3); // first try + 2 retries
+    expect(s.stats?.retried).toBe(2);
+    expect(l.errors).toHaveLength(1);
+    expect(s.pending).toBe(0);
+    expect(s.sentAndUnfinished).toBe(0);
+    expect(vi.getTimerCount()).toBe(0); // nothing left that could try again
+  });
+
+  it('a request the worker never answers frees its slot after the timeout', async () => {
+    vi.useFakeTimers();
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache(), { maxInFlight: 1, maxRetries: 0 });
+    const stuck = listener();
+    s.request({ key: 'stuck', render: worker.render('stuck') }, stuck);
+    s.request({ key: 'next', render: worker.render('next') }, listener());
+    expect(worker.keys()).toEqual(['stuck']);
+
+    await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS - 1);
+    expect(worker.keys()).toEqual(['stuck']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(worker.keys()).toEqual(['stuck', 'next']);
+    expect(s.sentAndUnfinished).toBe(1);
+    expect(stuck.errors).toHaveLength(1);
+
+    // A very late answer is closed and does not free a second slot
+    const late = bitmap();
+    worker.calls[0]!.resolve(late);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late.close).toHaveBeenCalledTimes(1);
+    expect(stuck.tiles).toEqual([]);
+    expect(s.sentAndUnfinished).toBe(1);
+  });
+
+  it('an answer that arrives after the timeout but before the retry is used (no second render)', async () => {
+    vi.useFakeTimers();
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache(), { requestTimeoutMs: 1000, retryDelayMs: 500 });
+    const l = listener();
+    s.request({ key: 'k', render: worker.render('k') }, l);
+    await vi.advanceTimersByTimeAsync(1100); // timed out, retry due at 1500
+    expect(s.sentAndUnfinished).toBe(0);
+    const bm = bitmap();
+    worker.calls[0]!.resolve(bm);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(l.tiles).toEqual([bm]);
+    expect(worker.keys()).toEqual(['k']);
+    expect(bm.close).not.toHaveBeenCalled();
+  });
+
+  it('a tile cancelled while it waits for a retry is not sent again', async () => {
+    vi.useFakeTimers();
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache());
+    const ticket = s.request({ key: 'k', render: worker.render('k') }, listener());
+    worker.calls[0]!.reject(new Error('worker failed'));
+    await vi.advanceTimersByTimeAsync(0);
+    ticket.cancel(); // scrolled away before the retry
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(worker.keys()).toEqual(['k']);
+    expect(s.pending).toBe(0);
+  });
+
+  it('queued tiles have no timers: only requests at the worker and one retry timer', async () => {
+    vi.useFakeTimers();
+    const worker = fakeWorker();
+    const s = new TileScheduler(new TileCache(), { maxInFlight: 4 });
+    for (let i = 0; i < 50; i++) s.request({ key: `k${i}`, render: worker.render(`k${i}`) }, listener());
+    expect(worker.keys()).toHaveLength(4);
+    expect(vi.getTimerCount()).toBe(4); // one timeout per request at the worker, none for the 46 queued
+
+    // Two failures waiting for a retry share one timer
+    worker.calls[0]!.reject(new Error('a'));
+    worker.calls[1]!.reject(new Error('b'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(4 + 1);
+
+    s.dispose();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

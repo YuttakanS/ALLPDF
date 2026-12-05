@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { createSyntheticPdf } from '../helpers/synthetic-pdf';
 import {
   chooseFileLikeBrowser,
+  failNextTiles,
   fileChangeAt,
   getMetrics,
   getTileDebug,
@@ -203,6 +204,47 @@ async function expectSharpAt(page: Page, zoom: number) {
   }
 }
 
+/**
+ * H2a: open `pageCount` pages, jump-scroll through the first half, zoom to 250 %:
+ * each phase renders every tile about once (<= 1.1, max 2) and leaves it sharp.
+ */
+async function expectRendersOncePerTile(page: Page, pageCount: number) {
+  test.setTimeout(240_000);
+  await page.goto('/');
+  await openViaInput(page, createSyntheticPdf({ pageCount, content: true, seed: 7 }), 'h2a.pdf');
+  await waitForPageDrawn(page, 0, 30_000);
+  expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
+  const phases: Record<string, TileStats> = {};
+  phases.open = tileStats(await getMetrics(page, true));
+  await expectSharpAt(page, 1);
+
+  // Jump through the first half of the document, then stop
+  const container = page.getByTestId('viewer-container');
+  for (let i = 1; i <= 10; i++) {
+    await container.evaluate((el, f) => {
+      el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
+    }, i / 20);
+    await page.waitForTimeout(80);
+  }
+  expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
+  phases.scroll = tileStats(await getMetrics(page, true));
+  await expectSharpAt(page, 1);
+
+  // Zoom in step by step to 250 %, then stop
+  await zoomTo(page, 250);
+  await expect(page.getByTestId('zoom-display')).toHaveText('250%');
+  expect((await waitForWorkerIdle(page, 120_000)).idle).toBe(true);
+  phases.zoom = tileStats(await getMetrics(page, true));
+  await expectSharpAt(page, 2.5);
+
+  test.info().annotations.push({ type: 'tile-stats', description: JSON.stringify({ pageCount, ...phases }) });
+  for (const [phase, stats] of Object.entries(phases)) {
+    expect(stats.uniqueTiles, phase).toBeGreaterThan(0);
+    expect(stats.rendersPerTile, phase).toBeLessThanOrEqual(1.1);
+    expect(stats.maxRendersOneTile, phase).toBeLessThanOrEqual(2);
+  }
+}
+
 test.describe('H2a render pipeline', () => {
   for (const dpr of [1, 2]) {
     test.describe(`DPR ${dpr}`, () => {
@@ -211,43 +253,38 @@ test.describe('H2a render pipeline', () => {
       test('each tile is rendered about once, never more than twice, and is sharp after scroll and zoom', async ({
         page,
       }) => {
-        test.setTimeout(240_000);
-        await page.goto('/');
-        await openViaInput(page, createSyntheticPdf({ pageCount: 100, content: true, seed: 7 }), 'h2a.pdf');
-        await waitForPageDrawn(page, 0, 30_000);
-        expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
-        const phases: Record<string, TileStats> = {};
-        phases.open = tileStats(await getMetrics(page, true));
-        await expectSharpAt(page, 1);
-
-        // Jump through the first half of the document, then stop
-        const container = page.getByTestId('viewer-container');
-        for (let i = 1; i <= 10; i++) {
-          await container.evaluate((el, f) => {
-            el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
-          }, i / 20);
-          await page.waitForTimeout(80);
-        }
-        expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
-        phases.scroll = tileStats(await getMetrics(page, true));
-        await expectSharpAt(page, 1);
-
-        // Zoom in step by step to 250 %, then stop
-        await zoomTo(page, 250);
-        await expect(page.getByTestId('zoom-display')).toHaveText('250%');
-        expect((await waitForWorkerIdle(page, 120_000)).idle).toBe(true);
-        phases.zoom = tileStats(await getMetrics(page, true));
-        await expectSharpAt(page, 2.5);
-
-        test.info().annotations.push({ type: 'tile-stats', description: JSON.stringify(phases) });
-        for (const [phase, stats] of Object.entries(phases)) {
-          expect(stats.uniqueTiles, phase).toBeGreaterThan(0);
-          expect(stats.rendersPerTile, phase).toBeLessThanOrEqual(1.1);
-          expect(stats.maxRendersOneTile, phase).toBeLessThanOrEqual(2);
-        }
+        await expectRendersOncePerTile(page, 100);
       });
     });
   }
+
+  test('500 pages: each tile is rendered about once, never more than twice, and is sharp after scroll and zoom', async ({
+    page,
+  }) => {
+    // H2a.1: the same check as above with the 500-page file (DPR 1)
+    await expectRendersOncePerTile(page, 500);
+  });
+
+  test('a tile whose render fails once is drawn without scrolling or zooming [H2a.1]', async ({ page }) => {
+    await page.goto('/');
+    await openViaInput(page, docA(), 'retry.pdf');
+    await expect(toolbarPageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
+    expect((await waitForWorkerIdle(page, 30_000)).idle).toBe(true);
+    await expectSharpAt(page, 1);
+    // One zoom step; its first two tile requests fail (as a worker error would), after
+    // the view has settled. Nothing scrolls or zooms afterwards.
+    await failNextTiles(page, 2);
+    await page.getByTestId('zoom-in-btn').click();
+    await expect(page.getByTestId('zoom-display')).not.toHaveText('100%');
+    const zoom = Number((await page.getByTestId('zoom-display').textContent())?.replace('%', '')) / 100;
+    expect((await waitForWorkerIdle(page, 30_000)).idle).toBe(true);
+    await expect
+      .poll(async () => (await getTileDebug(page)).pages.flatMap((p) => p.missing), { timeout: 10_000 })
+      .toEqual([]);
+    await expectSharpAt(page, zoom);
+    const scheduler = (await getTileDebug(page)).scheduler;
+    test.info().annotations.push({ type: 'scheduler', description: JSON.stringify(scheduler) });
+  });
 
   test('g) opening a 500-page file: no long task over 50 ms [H2]', async ({ page }) => {
     // The file is handed over like a browser does after the user picks it. With

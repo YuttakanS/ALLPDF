@@ -4,7 +4,16 @@ import { test, expect } from '@playwright/test';
  * Phase 1H / H0: the dev/test worker counters must not ship in the production bundle.
  * Runs in the `chromium` project, which serves the production build from `dist`.
  */
-const METRICS_MARKERS = ['DEBUG_METRICS', '__ALLPDF_DEBUG__', 'tileRenderCounts', 'workerInFlight'];
+// H2a.1: the tile scheduler's counters are metrics-only too
+const METRICS_MARKERS = [
+  'DEBUG_METRICS',
+  '__ALLPDF_DEBUG__',
+  'tileRenderCounts',
+  'workerInFlight',
+  'storedWithoutListener',
+  'cancelledBeforeSend',
+  'discardedAfterDispose',
+];
 
 test('production bundle contains no metrics instrumentation', async ({ request }) => {
   const html = await (await request.get('/')).text();

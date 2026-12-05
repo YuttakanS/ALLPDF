@@ -155,6 +155,7 @@ export const PageView: React.FC<PageViewProps> = ({
               st.drawn.add(key);
             },
             onError: () => {
+              // The scheduler's retries are used up (H2a.1): ask again on the next scroll or zoom
               if (st.tickets.get(key) === ticket) st.tickets.delete(key);
             },
           }
