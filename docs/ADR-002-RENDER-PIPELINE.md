@@ -13,8 +13,8 @@ reading the code. H2a measured them before changing anything.
 
 ### How it was measured
 
-- Code: `phase-1h` at the H2a measurement commit (render path as on `3010059`, plus
-  counters that exist only in the metrics build).
+- Code: `phase-1h` at commit `8ba64e7` (render path as on `3010059`, plus counters that
+  exist only in the metrics build).
 - Counters in `PageView.tsx` (metrics build only, `window.__ALLPDF_DEBUG__.renders()`):
   - `tile.effect:<deps>`: each run of the tile effect, with the dependencies that changed
     since the previous run
@@ -131,8 +131,8 @@ What follows:
    row. A result for another session or zoom has another key, so it is never drawn on the
    current page.
 3. **PageView** keeps the canvas between effect runs:
-   - It fills white only when the canvas is new or resized, or when the key prefix
-     changes (zoom, DPR, rotation).
+   - It fills white only when the canvas is new or resized (zoom, DPR).
+   - On a rotation the old pixels stay until the tiles for the new key cover them.
    - It draws a tile once.
    - It keeps one ticket per wanted tile and cancels the tickets of tiles that leave the
      viewport window.
@@ -141,4 +141,89 @@ What follows:
    callback, with no allocation per event. The current page and the visible page range
    are found by binary search.
 
-The before/after numbers are in the table below (filled in at the end of H2a).
+5. **Tile counter**: `TileCounter` reads `tileRenderCount` from the store (H1a kept a
+   batched React-state copy). Measured with `h2a-probe.mjs`, 3 alternating runs per way,
+   100 pages at DPR 2 and 500 pages at DPR 1, open + scroll + zoom. Both ways gave the
+   same results:
+   - renders per tile 1.00
+   - queue drain: scroll 623–640 ms, zoom 792–993 ms
+   - no long tasks
+   - the same viewport and toolbar render counts
+
+   So the copy was removed.
+
+## Part 1 — results (before / after H2a)
+
+How the numbers were taken:
+- Date and runs: 2026-12-05, same machine, `pnpm test:perf` run alone, 3 runs per side.
+- Before: commit `8b17a60`, the render path as on `3010059`. It was exported with
+  `git archive`, built with `node …/vite.js build --mode metrics` in a temp folder,
+  served on port 4174, and measured with this commit's `perf-baseline.spec.ts`.
+- After: `775702d`.
+- Values are min–max over the 3 runs.
+- "Queue drain" is `waitForWorkerIdle`: the time from the end of the input until the
+  queue has been empty for 600 ms, so it includes those 600 ms.
+
+| Metric | Before | After |
+|---|---|---|
+| **100 pages, DPR 1** | | |
+| Renders per tile: open / scroll / zoom to 400 % | 7.38–8.13 / 3.93–3.97 / 3.34–3.84 | 1.00 / 1.00 / 1.00 |
+| Most renders of one tile: open / scroll / zoom | 18–19 / 19–20 / 31–38 | 1 / 1 / 1 |
+| First page fully drawn | 298–323 ms | 139–148 ms |
+| Queue drain after scroll / after zoom | 829–844 / 1,742–1,947 ms | 657–674 / 826–857 ms |
+| Queue peak: open / scroll / zoom | 50–53 / 92–104 / 134–153 | 8–12 / 4 / 4 |
+| **500 pages, DPR 1** | | |
+| Renders per tile: open / scroll / zoom | 6.71–8.13 / 3.79–3.91 / 3.14–3.50 | 1.00 / 1.00 / 1.00 |
+| Most renders of one tile: open / scroll / zoom | 17–19 / 20–21 / 30–36 | 1 / 1 / 1 |
+| First page fully drawn | 299–319 ms | 144–147 ms |
+| Queue drain after scroll / after zoom | 860–999 / 1,327–1,633 ms | 656–658 / 639–809 ms |
+| **100 pages, DPR 2** | | |
+| Renders per tile: open / scroll / zoom | 19.19–22.01 / 1.77–1.89 / 2.50–2.87 | 1.00 / 1.00 / 1.00 |
+| Most renders of one tile: open / scroll / zoom | 51–53 / 43–45 / 44–58 | 1 / 1 / 1 |
+| First page fully drawn | 1,098–1,335 ms | 168–190 ms |
+| Queue drain after scroll / after zoom | 1,986–2,470 / 5,749–6,827 ms | 692–693 / 691–694 ms |
+| **Long tasks > 50 ms** | | |
+| Open, file handed over like a browser (`open-app-*`), 100 / 500 pages | 0 / 0 | 0 / 0 |
+| Open, Playwright `setInputFiles` task (harness, see part 1), 100 / 500 pages | 88–95 / 128–131 ms | 86–96 / 130–131 ms |
+| Scroll / zoom (all three set-ups) | 0 / 0 | 0 / 0 |
+| **Memory** | | |
+| Canvas backing store at 400 %: DPR 1 / DPR 2 (one page canvas) | 31.0 / 124.1 MB | 31.0 / 124.1 MB (unchanged; limit is H2b) |
+| Tile cache entries after zoom to 400 % (100 / 500 pages) | 219–246 / 202–250 | 546 / 546 (128 MB cap unchanged) |
+| JS heap after zoom (100 / 500 pages) | 12.7–13.4 / 15.2–16.1 MB | 12.7–15.2 / 16.1–19.3 MB |
+
+Notes on the table:
+- **Tile cache after zoom.** More tiles are kept because a tile that was rendered is
+  now always cached. Before, most results were closed as stale. The cache keeps its
+  128 MB limit.
+- **JS heap.** The ranges overlap. They are one sample each, taken after the zoom.
+- **Open renders per tile in 6 solo runs** (`h2a-probe.mjs --pages 100 --runs 6
+  --deliver input`):
+  - Before: 6.08–8.13.
+  - After: 1.00 in all 6 runs (18 tiles rendered, 6 cancelled before they were sent).
+  - Neither side split into two groups.
+  - The 6 cancelled tiles were wanted only by the first layout, which used the default
+    viewport height before the real one was measured. The old code rendered them too.
+- **Bundle (production `index`).**
+  - Before (`8b17a60`): 311.09 kB, gzip 96.49 kB.
+  - After: see LOG "Phase 1H / H2a".
+
+## What part 2 (H2b, worker) still has to do
+
+Measured after H2a:
+- **Rotated page at 400 % has white areas (bug d).** Test d still fails as expected.
+  Tile culling still uses unrotated coordinates.
+  - Rotation is now part of the tile key, so rotating a page renders its visible tiles
+    once again at the new key.
+  - The canvas keeps its pixels until those tiles arrive (no white flash).
+  - H2b moves the rotation into the worker's matrix.
+- **Canvas size.** One page canvas is 124.1 MB at 400 % and DPR 2. The ≤ 256 MB backing
+  store criterion and the canvas limit belong to H2b.
+- **Worker queue.**
+  - The worker still renders requests in arrival order.
+  - H2a limits it to 4 tiles at a time and cancels the rest before sending.
+  - A priority queue and dropping old generations inside the worker belong to H2b, as do
+    `destroy()` of `Pixmap`/`Page` and `DOC_PAGE_SIZES` (open still sends one page-size
+    request per page: 500 for 500 pages).
+- **Open long task.** Nothing over 50 ms is left on the main thread. The largest
+  measured piece is a 34 ms layout after the viewer mounts. The 130 ms task in the
+  `setInputFiles` numbers is the harness.

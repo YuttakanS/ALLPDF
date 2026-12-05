@@ -578,3 +578,161 @@ Note on the comparison setup: running `pnpm` inside a temporary copy whose `node
 
 ### Dependencies Added
 - None.
+
+## Phase 1H / H1b.1: Review follow-ups for H1b (`branch: phase-1h`)
+
+Commits: `1796281` (PLAN, Headcode's edit), `8b17a60` (all 8 items with their tests).
+
+| # | Item | Change | Test (new unless noted) |
+|---|---|---|---|
+| 1 | Drop while the password dialog is open | The dialog backdrop accepts dropped files (`onDropFiles`) and hands them to the same drop handling as the start screen, so the new file opens and the dialog closes. | `open-flow.spec.ts` "a file dropped while the password dialog is open wins": the drop is now dispatched at `document.elementFromPoint` in the middle of the window (the dialog). New test: drop on the backdrop corner with a document open. |
+| 2 | Focus trap, focus return | Tab and Shift+Tab wrap inside the dialog. While a password is checked (field disabled), the dialog element (`tabIndex=-1`) holds focus. On close, focus goes back to the control that had it before the dialog opened, if it is still on the page. | e2e: 10 × Tab and 10 × Shift+Tab, `document.activeElement` inside the dialog after every key; after Escape, focus is back on the button. |
+| 3 | Viewer shortcuts behind a dialog | `PdfViewer` ignores shortcuts while any `[role="dialog"][aria-modal="true"]` is in the page (password, help, split). | e2e, two tests: (a) click the dialog title, then Delete, Backspace, Ctrl+A, Delete; (b) Delete and Backspace while a wrong password is being checked (field disabled at that moment). Page count stays 3. |
+| 4 | Export success toast | Shown only if the session is still live after `saveExport`. | `stale-results.test.ts`: the save finishes after another file was opened → no toast, busy flag of the new session kept. |
+| 5 | PDF by header | `looksLikePdf`: MIME or extension, else the first 5 bytes (`file.slice(0, 5)`) equal `%PDF-`. `choosePdfToOpen` is async and reads headers only until the first PDF. The merge path (`addFiles`) uses the same check. | `open-choice.test.ts`: header cases, only `slice(0, 5)` is read (never `arrayBuffer` of the whole file, nothing when name/MIME already match), `report` with empty MIME is chosen, merge of `report`. e2e: `report` with empty MIME dropped on the start screen opens. |
+| 6 | Worker test for freeing failed opens | The test counts MuPDF's own `destroy()` calls (`vi.spyOn(mupdf.PDFDocument.prototype, 'destroy')`): 1 after the missing password, 2 after a wrong one, still 2 after the right one. | `password-flow.test.ts` first test (assertions added). |
+| 7 | Link or text dragged onto the page | The window listener also cancels `dragover`/`drop` of links and text that no target handled, except over text fields (dropping text into a field still works). | e2e: link and text drags on the header and in the middle, with and without a document open: `dragover` and `drop` defaults are cancelled, URL unchanged. |
+| 8 | Formatting, autocomplete | `App.tsx:259` fixed; password field `autoComplete="new-password"`. | e2e (focus test) checks the attribute. |
+
+### New tests fail on the code before the fix
+Run against the code before the fix (`1796281` plus the new tests, `vite build`):
+- Unit: 5 of the new unit tests failed:
+  - `open-choice`, 4 tests: `looksLikePdf` missing ×2; `two.pdf` chosen instead of `report`; the merge skipped `report`.
+  - `stale-results` export toast: 1 toast in the new session.
+- E2E: 6 of 6 new or changed e2e tests failed:
+  - centre drop: the file did not open
+  - backdrop drop: the page count stayed `/ 3`
+  - focus: `autocomplete` was `off`. Run again with that line removed, 9 of the 20 Tab/Shift+Tab presses left the dialog (`BODY`, the demo button).
+  - shortcuts: `/ 2`
+  - `report`: did not open
+  - link/text: defaults not cancelled
+- Later split: the shortcut test was split into "input enabled" and "while checking". Both failed when only the viewer guard was removed: `/ 0` after Ctrl+A + Delete, and `/ 2`.
+- Item 6: the fix already existed (H1b), so the test was checked against it with the two `doc.destroy()` calls removed from `pdf.worker.ts`. It failed with "expected destroy to be called 1 times, but got 0". The worker file was restored afterwards (no diff).
+
+### Existing tests changed
+- `open-flow.spec.ts`:
+  - The test "a file dropped while the password dialog is open wins" drops at `elementFromPoint` instead of on `drop-zone` (required by PLAN item 1). It now also checks that the drop's default was cancelled.
+  - The `dropFiles` helper accepts a selector, a point or `'center'`.
+  - No other assertion changed.
+- `open-choice.test.ts`: `choosePdfToOpen` is async now, so its two existing tests `await` it. The helper builds real `File` objects. Their assertions are unchanged.
+- `password-flow.test.ts`: the first test gained the `destroy` assertions.
+
+### Deviations
+- The header check also applies to files merged into the viewer (`use-viewer-commands.ts` `addFiles`). Reviewer Nit 2 named the same check there.
+- `App.tsx` numbers each file choice and drop. A drop whose header check finishes after a later choice does nothing (the check is async now).
+- `pnpm exec prettier --check` fails on most source files at `HEAD` as well (the code was never formatted with the repo's Prettier settings). So only the reported line was fixed, by hand. No file was reformatted.
+
+### Bundle (production)
+- `index` 311.09 kB (96.49 kB gzip), was 310.59 kB.
+- `PasswordDialog` 3.59 kB (1.64 kB gzip), was 2.69 kB.
+- `pdf.worker` 6.12 kB (unchanged).
+
+## Phase 1H / H2a: Tile scheduler on the main thread (`branch: phase-1h`)
+
+Commits:
+| Commit | Content |
+|---|---|
+| `8ba64e7` | (ก) measurement: counters in the old `PageView` (metrics build only), `tests/perf/h2a-probe.mjs`, ADR-002 part 1 |
+| `cda94cb` | (ข) `tile-scheduler.ts` and its unit tests; `TileCache.set` returns whether it stored the bitmap |
+| `becf4f7` | (ค) `PageView`, session and viewport use the scheduler; test c unmarked; new H2a e2e |
+| `ceb5d57` | (ง) scroll through `requestAnimationFrame`; binary search for the current page and the visible pages |
+| `a7a64eb` | tile counter reads the store (decided by measurement) |
+| `775702d` | `perf-baseline.spec.ts`: DPR 2 open and scroll numbers, app-only open (`open-app-*`) |
+| (this commit) | ADR-002 results table, LOG |
+
+### Measured causes (details and numbers in ADR-002 part 1)
+- **Bug c.** The tile effect re-ran on every finished tile. `ViewerViewport` set React state per tile and passed a new `onTileRendered` arrow, which is an effect dependency.
+  - Each re-run threw away the results of the requests still in flight and requested those tiles again.
+  - Opening 100 pages: 153–171 of 177–195 requests were for tiles already in flight; 159–177 results were thrown away.
+  - The same mechanism causes 72–75 % of the requests during scroll and zoom.
+- **H0's fast and slow open groups.** Not reproduced in 9 runs today (6.08–8.13 renders per tile). The cause of H0's 1.8 group is unknown.
+- **Open long task.** The 85–140 ms task is Playwright's `setInputFiles` decoding the file inside the page, in the same task as the change event.
+  - Chrome trace, 500 pages: 97–101 ms of 137–140 ms is Playwright's injected function; app code is 1.3–2.0 ms.
+  - With the file handed over like a browser does: no long task and no long animation frame over 50 ms, before or after H2a. Longest app task 35–43 ms (traced), mostly a 34 ms layout after the viewer mounts.
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| Test c passes without `test.fail()` | Pass | e2e ×3; also with `H0_UNMARKED=1` |
+| Renders per tile ≤ 1.1 at open, scroll and zoom (100 and 500 pages, DPR 1 and 2) | Pass: 1.00 everywhere | `pnpm test:perf` ×3 (100 and 500 at DPR 1; 100 at DPR 2 with open, scroll, zoom); e2e H2a tests at DPR 1 and 2 assert it |
+| Open renders per tile not split into two groups in 6 solo runs | Pass: 1.00 in 6 of 6 | `h2a-probe.mjs --pages 100 --runs 6 --deliver input` (before: 6.08–8.13) |
+| No tile rendered more than twice | Pass: at most 1 | perf ×3, e2e asserts ≤ 2 |
+| e2e measures the long task when opening 500 pages | Pass, not an expected failure: 0 long tasks | `h0-bugs.metrics.spec.ts` test g (browser-style hand-over), e2e ×3; perf `open-app-500` ×3 |
+| Toolbar and sidebar render only on page change | Pass | `render-counts.metrics.spec.ts` ×3: toolbar 4, sidebar 4 for 4 page changes (viewport 60, was ~102–105) |
+| Tests d and e still expected failures | Pass | With `H0_UNMARKED=1`: d 144 of 144 samples white (as before), e no toast |
+| Every visible tile sharp at the current zoom after scroll and after zoom stop | Pass | New e2e at DPR 1 and 2. For every mounted page, the zoom of its tiles equals the current zoom and no wanted tile is missing (`__ALLPDF_DEBUG__.tiles()`). No white sample in the visible part of any visible page. |
+| Scheduler keeps no memory per off-screen tile | Pass | Unit test: a cancelled queued tile leaves `pending`. Only queued and in-flight tiles are held. |
+| Off-screen tile requests cancelled before they reach the worker | Pass | At most 4 requests at the worker. Unit test: a cancelled tile is never sent. Probe: 6 of 24 tiles cancelled before sending at open. |
+| No allocation per scroll event | Pass (by reading) | Passive native listener that only schedules one frame. `handleScroll` runs at most once per frame. Not measured with an allocation profiler. |
+| Tile counter: React state or store | Moved to the store | 3 alternating runs per way, same numbers (ADR-002 decision 5) |
+
+### Before / after (3 `pnpm test:perf` runs per side, same day, solo; full table in ADR-002)
+| Metric | Before (`8b17a60`) | After |
+|---|---|---|
+| Renders per tile, 100 p: open / scroll / zoom | 7.38–8.13 / 3.93–3.97 / 3.34–3.84 | 1.00 / 1.00 / 1.00 |
+| Renders per tile, 500 p: open / scroll / zoom | 6.71–8.13 / 3.79–3.91 / 3.14–3.50 | 1.00 / 1.00 / 1.00 |
+| Renders per tile, DPR 2: open / scroll / zoom | 19.19–22.01 / 1.77–1.89 / 2.50–2.87 | 1.00 / 1.00 / 1.00 |
+| Most renders of one tile (any phase) | up to 58 | 1 |
+| First page complete: 100 p / 500 p / DPR 2 | 298–323 / 299–319 / 1,098–1,335 ms | 139–148 / 144–147 / 168–190 ms |
+| Queue drain after scroll (includes 600 ms quiet window): 100 p / 500 p / DPR 2 | 829–844 / 860–999 / 1,986–2,470 ms | 657–674 / 656–658 / 692–693 ms |
+| Queue drain after zoom: 100 p / 500 p / DPR 2 | 1,742–1,947 / 1,327–1,633 / 5,749–6,827 ms | 826–857 / 639–809 / 691–694 ms |
+| Long tasks: app open (100 / 500 p), scroll, zoom | 0 | 0 |
+| `setInputFiles` task at open (harness), 100 / 500 p | 88–95 / 128–131 ms | 86–96 / 130–131 ms |
+| Canvas at 400 %: DPR 1 / DPR 2 | 31.0 / 124.1 MB | unchanged (H2b) |
+
+### Files
+- New:
+  - `src/app/viewer/tile-scheduler.ts`
+  - `tests/unit/tile-scheduler.test.ts` (10)
+  - `docs/ADR-002-RENDER-PIPELINE.md`
+  - `tests/perf/h2a-probe.mjs` (measurement tool, not in the PLAN list)
+- Changed, in the PLAN list:
+  - `PageView.tsx`, `ViewerViewport.tsx`, `tile-cache.ts`, `Toolbar.tsx`
+  - `session-store.ts`
+  - `h0-bugs.metrics.spec.ts`, `perf-baseline.spec.ts`
+- Changed, outside the PLAN list:
+  - `src/app/state/selectors.ts`: the binary search lives where `findLayoutAt` was.
+  - `src/app/viewer/PdfViewer.tsx`: guard comment only.
+  - `tests/helpers/perf-probe.ts`: new helpers.
+  - `tests/unit/session-store.test.ts`: binary search tests.
+
+### Existing tests changed
+- `h0-bugs.metrics.spec.ts`: test c lost its `test.fail()` line; the assertion is unchanged. Three tests were added.
+- `perf-baseline.spec.ts` (measures only, asserts no targets):
+  - The DPR 2 test now scrolls through the document and back to the top before zooming.
+  - New `open-app-*` tests.
+  - The before side was measured with this same spec, so the comparison is fair. The DPR 2 numbers are not directly comparable with the H0–H1b tables.
+- No other e2e assertion changed.
+
+### Deviations
+- Test c was unmarked in (ค), the commit that fixes it, not in (จ), so that every commit passes `pnpm test:e2e`.
+- The open long-task e2e (test g) is a normal passing test, not an expected failure. The measurement shows the app's open has no long task over 50 ms. The number reported as "open long task" since H0 is the test harness (ADR-002). Headcode should decide whether this settles the "open ≤ 50 ms" criterion of H2b.
+- Rotation is part of the tile key, as required. Before H2a, a rotated page reused its cached tiles; now its visible tiles are rendered once more at the new key. The canvas keeps the old pixels until the new tiles cover them, so no white flash. Bug d is unchanged (144 of 144 white samples, still an expected failure).
+
+### Bundle (production)
+- `index` 314.21 kB (97.61 kB gzip). After H1b.1 it was 311.09 kB (96.49 kB gzip): +3.1 kB, +1.1 kB gzip.
+- `PasswordDialog` 3.59 kB and `pdf.worker` 6.12 kB, unchanged.
+- No metrics markers in the production or staging build (`__ALLPDF_DEBUG__`, `countRender`, `openTimingMarks`, `tileDebugPages`, `noteDebugScheduler`, `tileRenderCounts`, `workerInFlight`: 0 matches).
+
+### Test Verification Results
+- `pnpm check`: pass, 17 files / 87 tests.
+- `pnpm build`: pass. Staging build (`vite build --mode staging`, temporary output folder, deleted afterwards): pass, same `index` hash as production, no markers.
+- `pnpm test:e2e` ×3, one at a time: 36 passed / 0 failed each run (chromium 24, metrics 12).
+- `pnpm test:perf` ×3 after (5 passed each) and ×3 before (5 passed each).
+- `H0_UNMARKED=1` metrics: c passes; d and e fail for the old reasons.
+
+### Moved to H2b
+- Bug d: culling and rendering in rotated coordinates (rotation in the worker matrix).
+- Canvas limit: 124.1 MB per page canvas at 400 % and DPR 2.
+- Worker priority queue and dropping old generations in the worker.
+- `destroy()` of `Pixmap`/`Page`.
+- `DOC_PAGE_SIZES`: open still sends 500 page-size requests for 500 pages.
+
+### Not checked
+- Real user scrolling or pinch-zoom on a touch device; other browsers.
+- Allocation per scroll event (checked by reading the code only).
+- Linux/CI.
+- The 23–24 ms `V8.InvokeApiInterruptCallbacks` in the traced change task (probably the profiler starting).
+
+### Dependencies Added
+- None.
