@@ -5,7 +5,9 @@ import { defineConfig, devices } from '@playwright/test';
  * They run against a separate `vite build --mode metrics` bundle in `dist-metrics`,
  * so the production bundle in `dist` stays free of instrumentation.
  */
-const METRICS_SPECS = ['**/perf-baseline.spec.ts', '**/*.metrics.spec.ts'];
+const PERF_SPECS = ['**/perf-baseline.spec.ts'];
+const METRICS_SPECS = ['**/*.metrics.spec.ts'];
+const METRICS_BASE_URL = 'http://localhost:4174';
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -21,13 +23,20 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: METRICS_SPECS,
+      testIgnore: [...METRICS_SPECS, ...PERF_SPECS],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'metrics',
       testMatch: METRICS_SPECS,
-      use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:4174' },
+      use: { ...devices['Desktop Chrome'], baseURL: METRICS_BASE_URL },
+    },
+    {
+      // Baseline timings: run after the other projects so parallel tests do not skew them
+      name: 'perf',
+      testMatch: PERF_SPECS,
+      dependencies: ['chromium', 'metrics'],
+      use: { ...devices['Desktop Chrome'], baseURL: METRICS_BASE_URL },
     },
   ],
   webServer: [
