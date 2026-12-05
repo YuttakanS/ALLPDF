@@ -1,0 +1,495 @@
+import { createContext, useContext, useSyncExternalStore } from 'react';
+import type { PdfDocument } from '../../engine';
+import { PageListModel } from '../../engine/page-model';
+import type { ExportWarning, PageSize } from '../../shared/protocol';
+import {
+  DEFAULT_ZOOM,
+  FIT_PAGE_MARGIN,
+  FIT_WIDTH_MARGIN,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  MOBILE_MAX_WIDTH,
+  ZOOM_STEP,
+} from '../viewer/constants';
+import { TileCache } from '../viewer/tile-cache';
+import type { ToastItem } from '../viewer/ToastContainer';
+import {
+  findLayoutAt,
+  selectActivePageIds,
+  selectActivePages,
+  selectPageLayouts,
+  type PageLayout,
+} from './selectors';
+
+/**
+ * Phase 1H / H1a: document session store.
+ *
+ * One session = one primary document opened by the user plus any documents merged
+ * into it. A session owns its page model (with undo history), selection, tile cache
+ * and thumbnail cache. Opening a new file ends the session: every document of the
+ * old session is closed in the worker and all state returns to its defaults.
+ *
+ * Components read it with `useSyncExternalStore` through `useSessionSelector`, so each
+ * component re-renders only when the slice it selects changes.
+ */
+
+export const TILE_CACHE_BYTES = 128 * 1024 * 1024;
+
+export interface DocumentMeta {
+  /** File name, or null when the document has no file (demo); UI shows a generic label. */
+  name: string | null;
+  pageCount: number;
+}
+
+/** Objects owned by one session. The reference changes only when a new session starts. */
+export interface Session {
+  readonly id: number;
+  readonly primaryDoc: PdfDocument;
+  readonly pageModel: PageListModel;
+  readonly tileCache: TileCache;
+  /** Thumbnail bitmaps keyed by `${docId}_thumb_${pageIndex}`. */
+  readonly thumbnailCache: Map<string, ImageBitmap>;
+}
+
+export interface ViewerState {
+  session: Session | null;
+  docs: ReadonlyMap<string, PdfDocument>;
+  docMeta: Readonly<Record<string, DocumentMeta>>;
+  pageSizes: ReadonlyMap<string, PageSize>;
+  /** Increments on every page model change (rotate, delete, move, merge, undo, collapse). */
+  modelVersion: number;
+  /** Render generation: increments on zoom and on page model changes. */
+  generation: number;
+  zoom: number;
+  scrollTop: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  currentPageId: string | null;
+  pageInput: string;
+  selectedPageIds: ReadonlySet<string>;
+  lastSelectedId: string | null;
+  tileRenderCount: number;
+  showSidebar: boolean;
+  showSplitDialog: boolean;
+  showHelpDialog: boolean;
+  exportWarnings: ExportWarning[] | null;
+  toasts: ToastItem[];
+  isBusy: boolean;
+  busyMessage: string;
+}
+
+export interface OpenSessionOptions {
+  initialZoom?: number;
+  initialPageModel?: PageListModel;
+}
+
+const EMPTY_DOCS: ReadonlyMap<string, PdfDocument> = new Map();
+const EMPTY_SIZES: ReadonlyMap<string, PageSize> = new Map();
+const EMPTY_SELECTION: ReadonlySet<string> = new Set();
+
+export function initialViewerState(): ViewerState {
+  return {
+    session: null,
+    docs: EMPTY_DOCS,
+    docMeta: {},
+    pageSizes: EMPTY_SIZES,
+    modelVersion: 0,
+    generation: 1,
+    zoom: DEFAULT_ZOOM,
+    scrollTop: 0,
+    viewportWidth: 1000,
+    viewportHeight: 800,
+    currentPageId: null,
+    pageInput: '1',
+    selectedPageIds: EMPTY_SELECTION,
+    lastSelectedId: null,
+    tileRenderCount: 0,
+    showSidebar: true,
+    showSplitDialog: false,
+    showHelpDialog: false,
+    exportWarnings: null,
+    toasts: [],
+    isBusy: false,
+    busyMessage: '',
+  };
+}
+
+export const TOAST_DURATION_MS = 3000;
+
+export class SessionStore {
+  private state: ViewerState = initialViewerState();
+  private readonly listeners = new Set<() => void>();
+  private nextSessionId = 1;
+  private unsubscribeModel: (() => void) | null = null;
+  private readonly toastTimers = new Set<ReturnType<typeof setTimeout>>();
+  private scrollContainer: HTMLElement | null = null;
+
+  // ---- external store contract -------------------------------------------
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  readonly getState = (): ViewerState => this.state;
+
+  /** Applies a patch; listeners run only when at least one field changed. */
+  setState(patch: Partial<ViewerState>): void {
+    let changed = false;
+    for (const key of Object.keys(patch) as Array<keyof ViewerState>) {
+      if (!Object.is(this.state[key], patch[key])) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return;
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  get session(): Session | null {
+    return this.state.session;
+  }
+
+  // ---- session lifecycle -------------------------------------------------
+
+  /**
+   * Ends the current session (closing its documents in the worker) and starts a new
+   * one for `doc`. The state switch is synchronous; the returned promise resolves when
+   * the old documents are closed.
+   */
+  openSession(doc: PdfDocument, name: string | null, options: OpenSessionOptions = {}): Promise<void> {
+    const closing = this.teardown();
+
+    const pageModel =
+      options.initialPageModel ?? PageListModel.fromDocument(doc.docId, doc.pageCount);
+    const session: Session = {
+      id: this.nextSessionId++,
+      primaryDoc: doc,
+      pageModel,
+      tileCache: new TileCache(TILE_CACHE_BYTES),
+      thumbnailCache: new Map(),
+    };
+
+    this.unsubscribeModel = pageModel.subscribe(() => this.onModelChange(session));
+
+    const first = pageModel.getActivePages()[0];
+    this.setState({
+      ...initialViewerState(),
+      // Measured sizes belong to the window, not to the document
+      viewportWidth: this.state.viewportWidth,
+      viewportHeight: this.state.viewportHeight,
+      showSidebar: this.state.viewportWidth > MOBILE_MAX_WIDTH,
+      session,
+      zoom: options.initialZoom ?? DEFAULT_ZOOM,
+      docs: new Map([[doc.docId, doc]]),
+      docMeta: { [doc.docId]: { name, pageCount: doc.pageCount } },
+      currentPageId: first ? first.id : null,
+    });
+
+    void this.loadDocSizes(doc);
+    return closing;
+  }
+
+  /**
+   * Ends the current session: closes every document it opened (including merged and
+   * removed ones), frees cached bitmaps and resets all state. Safe to call twice.
+   */
+  endSession(): Promise<void> {
+    if (!this.state.session) return Promise.resolve();
+    const closing = this.teardown();
+    this.setState({
+      ...initialViewerState(),
+      viewportWidth: this.state.viewportWidth,
+      viewportHeight: this.state.viewportHeight,
+    });
+    return closing;
+  }
+
+  /** Releases the current session's resources without touching the state snapshot. */
+  private teardown(): Promise<void> {
+    const { session, docs } = this.state;
+    if (!session) return Promise.resolve();
+
+    this.unsubscribeModel?.();
+    this.unsubscribeModel = null;
+    for (const timer of this.toastTimers) clearTimeout(timer);
+    this.toastTimers.clear();
+
+    session.tileCache.clear();
+    for (const bitmap of session.thumbnailCache.values()) bitmap.close();
+    session.thumbnailCache.clear();
+
+    const toClose = Array.from(docs.values());
+    return Promise.all(
+      toClose.map((d) =>
+        d.close().catch((err: unknown) => {
+          console.error('Failed to close PDF document:', err);
+        })
+      )
+    ).then(() => undefined);
+  }
+
+  private onModelChange(session: Session): void {
+    if (this.state.session !== session) return;
+    const patch: Partial<ViewerState> = {
+      modelVersion: this.state.modelVersion + 1,
+      generation: this.state.generation + 1,
+    };
+    if (!this.state.currentPageId) {
+      const first = session.pageModel.getActivePages()[0];
+      if (first) patch.currentPageId = first.id;
+    }
+    this.setState(patch);
+  }
+
+  /** Adds a merged document to the session (its pages are added by the caller). */
+  registerDocument(doc: PdfDocument, name: string | null): void {
+    if (!this.state.session) return;
+    this.setState({
+      docs: new Map(this.state.docs).set(doc.docId, doc),
+      docMeta: { ...this.state.docMeta, [doc.docId]: { name, pageCount: doc.pageCount } },
+    });
+  }
+
+  /** Loads every page size of `doc` (one request per page) into `pageSizes`. */
+  async loadDocSizes(doc: PdfDocument): Promise<void> {
+    const session = this.state.session;
+    const loaded = new Map<string, PageSize>();
+    for (let i = 0; i < doc.pageCount; i++) {
+      if (this.state.session !== session) return;
+      const size = await doc.pageSize(i);
+      loaded.set(`${doc.docId}:${i}`, size);
+    }
+    if (this.state.session !== session) return;
+    const next = new Map(this.state.pageSizes);
+    for (const [k, v] of loaded) next.set(k, v);
+    this.setState({ pageSizes: next });
+  }
+
+  // ---- viewport ------------------------------------------------------------
+
+  attachScrollContainer(el: HTMLElement | null): void {
+    this.scrollContainer = el;
+  }
+
+  get scrollElement(): HTMLElement | null {
+    return this.scrollContainer;
+  }
+
+  setViewportSize(width: number, height: number): void {
+    const patch: Partial<ViewerState> = { viewportWidth: width, viewportHeight: height };
+    // Auto-collapse the sidebar whenever the width changes to a mobile width
+    if (width !== this.state.viewportWidth && width > 0 && width <= MOBILE_MAX_WIDTH) {
+      patch.showSidebar = false;
+    }
+    this.setState(patch);
+  }
+
+  applyZoom(newZoom: number): void {
+    this.setState({
+      zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(newZoom * 100) / 100)),
+      generation: this.state.generation + 1,
+    });
+  }
+
+  incrementTileRenderCount(): void {
+    this.setState({ tileRenderCount: this.state.tileRenderCount + 1 });
+  }
+
+  zoomIn(): void {
+    this.applyZoom(this.state.zoom + ZOOM_STEP);
+  }
+
+  zoomOut(): void {
+    this.applyZoom(this.state.zoom - ZOOM_STEP);
+  }
+
+  private currentLayout(): PageLayout | undefined {
+    const layouts = selectPageLayouts(this.state);
+    return layouts.find((l) => l.entry.id === this.state.currentPageId) || layouts[0];
+  }
+
+  fitWidth(): void {
+    const active = this.currentLayout();
+    const width = active ? active.size.width : 612;
+    if (width > 0 && this.state.viewportWidth > 0) {
+      this.applyZoom((this.state.viewportWidth - FIT_WIDTH_MARGIN) / width);
+    }
+  }
+
+  fitPage(): void {
+    const active = this.currentLayout();
+    const height = active ? active.size.height : 792;
+    if (height > 0 && this.state.viewportHeight > 0) {
+      this.applyZoom((this.state.viewportHeight - FIT_PAGE_MARGIN) / height);
+    }
+  }
+
+  /** Scroll event of the page viewport: stores scrollTop and tracks the page at the centre. */
+  handleScroll(scrollTop: number, clientHeight: number): void {
+    const patch: Partial<ViewerState> = { scrollTop };
+    const active = findLayoutAt(selectPageLayouts(this.state), scrollTop + clientHeight / 2);
+    if (active) {
+      patch.currentPageId = active.entry.id;
+      patch.pageInput = String(active.index + 1);
+    }
+    this.setState(patch);
+  }
+
+  scrollToPageId(pageId: string): void {
+    const layout = selectPageLayouts(this.state).find((l) => l.entry.id === pageId);
+    if (layout && this.scrollContainer) {
+      this.scrollContainer.scrollTo({ top: layout.top, behavior: 'smooth' });
+      this.setState({ currentPageId: pageId, pageInput: String(layout.index + 1) });
+    }
+  }
+
+  setPageInput(value: string): void {
+    this.setState({ pageInput: value });
+  }
+
+  /** Jumps to the typed page number, or restores the current number when invalid. */
+  submitPageInput(): void {
+    const active = selectActivePages(this.state);
+    const pageNum = parseInt(this.state.pageInput, 10);
+    if (!isNaN(pageNum) && pageNum >= 1 && pageNum <= active.length) {
+      const target = active[pageNum - 1];
+      if (target) this.scrollToPageId(target.id);
+    } else {
+      const currentIdx = active.findIndex((p) => p.id === this.state.currentPageId);
+      this.setState({ pageInput: String(currentIdx >= 0 ? currentIdx + 1 : 1) });
+    }
+  }
+
+  // ---- page operations (undoable through the session page model) -----------
+
+  rotate(degrees: 90 | -90 | 180): void {
+    this.session?.pageModel.rotatePages(this.getTargetPageIds(), degrees);
+  }
+
+  deleteTargets(): void {
+    this.session?.pageModel.deletePages(this.getTargetPageIds());
+    this.setState({ selectedPageIds: new Set() });
+  }
+
+  moveTargets(direction: 'up' | 'down'): void {
+    this.session?.pageModel.movePagesRelative(this.getTargetPageIds(), direction);
+  }
+
+  undo(): boolean {
+    return this.session ? this.session.pageModel.undo() : false;
+  }
+
+  redo(): boolean {
+    return this.session ? this.session.pageModel.redo() : false;
+  }
+
+  removeDocument(docId: string): void {
+    // The document stays open in the worker so that undo can bring its pages back;
+    // it is closed when the session ends.
+    this.session?.pageModel.removeDocument(docId);
+  }
+
+  setFlag(key: 'showSidebar' | 'showSplitDialog' | 'showHelpDialog', value: boolean): void {
+    this.setState({ [key]: value });
+  }
+
+  toggleFlag(key: 'showSidebar' | 'showSplitDialog' | 'showHelpDialog'): void {
+    this.setState({ [key]: !this.state[key] });
+  }
+
+  setBusy(isBusy: boolean, busyMessage?: string): void {
+    this.setState(busyMessage === undefined ? { isBusy } : { isBusy, busyMessage });
+  }
+
+  setExportWarnings(warnings: ExportWarning[] | null): void {
+    this.setState({ exportWarnings: warnings });
+  }
+
+  // ---- selection -------------------------------------------------------------
+
+  toggleSelect(pageId: string, isShift: boolean, isCtrl: boolean, activeIds: readonly string[]): void {
+    const { selectedPageIds, lastSelectedId } = this.state;
+    const next = new Set(selectedPageIds);
+    const patch: Partial<ViewerState> = {};
+
+    if (isShift && lastSelectedId) {
+      const fromIdx = activeIds.indexOf(lastSelectedId);
+      const toIdx = activeIds.indexOf(pageId);
+      if (fromIdx !== -1 && toIdx !== -1) {
+        for (let i = Math.min(fromIdx, toIdx); i <= Math.max(fromIdx, toIdx); i++) {
+          const id = activeIds[i];
+          if (id) next.add(id);
+        }
+      }
+    } else if (isCtrl) {
+      if (next.has(pageId)) next.delete(pageId);
+      else next.add(pageId);
+      patch.lastSelectedId = pageId;
+    } else {
+      next.clear();
+      next.add(pageId);
+      patch.lastSelectedId = pageId;
+    }
+    patch.selectedPageIds = next;
+    this.setState(patch);
+  }
+
+  selectAll(): void {
+    this.setSelection(selectActivePageIds(this.state));
+  }
+
+  clearSelection(): void {
+    this.setSelection([]);
+  }
+
+  setSelection(ids: Iterable<string>): void {
+    this.setState({ selectedPageIds: new Set(ids) });
+  }
+
+  /** Selected pages, or the current page when nothing is selected. */
+  getTargetPageIds(): string[] {
+    const { selectedPageIds, currentPageId } = this.state;
+    if (selectedPageIds.size > 0) return Array.from(selectedPageIds);
+    return currentPageId ? [currentPageId] : [];
+  }
+
+  // ---- toasts and busy state ----------------------------------------------
+
+  showToast(message: string, type: ToastItem['type'] = 'info'): void {
+    const id = `toast_${Date.now()}_${Math.random()}`;
+    this.setState({ toasts: [...this.state.toasts, { id, message, type }] });
+    const timer = setTimeout(() => {
+      this.toastTimers.delete(timer);
+      this.dismissToast(id);
+    }, TOAST_DURATION_MS);
+    this.toastTimers.add(timer);
+  }
+
+  dismissToast(id: string): void {
+    this.setState({ toasts: this.state.toasts.filter((item) => item.id !== id) });
+  }
+}
+
+// ---- React bindings ----------------------------------------------------------
+
+export const SessionStoreContext = createContext<SessionStore | null>(null);
+
+export function useSessionStore(): SessionStore {
+  const store = useContext(SessionStoreContext);
+  if (!store) throw new Error('SessionStoreContext is missing');
+  return store;
+}
+
+/**
+ * Subscribes to one slice of the viewer state. The selector must return a value that
+ * keeps the same identity while the slice is unchanged (a field, a primitive, or a
+ * memoized derivation from `selectors.ts`).
+ */
+export function useSessionSelector<T>(selector: (state: ViewerState) => T): T {
+  const store = useSessionStore();
+  return useSyncExternalStore(store.subscribe, () => selector(store.getState()));
+}

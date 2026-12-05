@@ -7,3 +7,4 @@ export const PAGE_GAP = 16; // CSS px between pages in vertical scroll
 export const VIEWPORT_MARGIN = 1.0; // 1-viewport buffer above and below visible area
 export const FIT_WIDTH_MARGIN = 48;
 export const FIT_PAGE_MARGIN = 64;
+export const MOBILE_MAX_WIDTH = 768; // CSS px; at or below this the sidebar becomes a bottom sheet
