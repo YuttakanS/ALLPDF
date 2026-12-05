@@ -5,3 +5,8 @@ playwright-report
 test-results
 pnpm-lock.yaml
 dist-metrics
+# Documents are written by hand; prettier pads tables to the widest cell, which makes
+# the Thai tables of PLAN.md and docs/LOG.md unreadable in a diff.
+*.md
+REVIEW.md
+test-corpus

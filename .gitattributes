@@ -1,0 +1,6 @@
+# Text files are LF in the repository and in every working copy, so `prettier --check`
+# gives the same answer on Windows and in CI.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.wasm binary
