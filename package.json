@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:metrics": "vite build --mode metrics --outDir dist-metrics",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",

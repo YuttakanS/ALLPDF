@@ -1,0 +1,30 @@
+import { test, expect } from '@playwright/test';
+
+/**
+ * Phase 1H / H0: the dev/test worker counters must not ship in the production bundle.
+ * Runs in the `chromium` project, which serves the production build from `dist`.
+ */
+const METRICS_MARKERS = ['DEBUG_METRICS', '__ALLPDF_DEBUG__', 'tileRenderCounts', 'workerInFlight'];
+
+test('production bundle contains no metrics instrumentation', async ({ request }) => {
+  const html = await (await request.get('/')).text();
+  const entryPaths = [...html.matchAll(/src="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1] as string);
+  expect(entryPaths.length).toBeGreaterThan(0);
+
+  const checked = new Set<string>();
+  const queue = [...entryPaths];
+  while (queue.length > 0) {
+    const path = queue.shift() as string;
+    if (checked.has(path)) continue;
+    checked.add(path);
+    const body = await (await request.get(path)).text();
+    for (const marker of METRICS_MARKERS) {
+      expect(body, `${path} contains ${marker}`).not.toContain(marker);
+    }
+    // Follow references to other JS chunks (worker, lazy chunks)
+    for (const m of body.matchAll(/(?:\/|\.\/|")(?:assets\/)?([\w.-]+-[\w-]{8}\.js)/g)) {
+      queue.push(`/assets/${m[1]}`);
+    }
+  }
+  expect([...checked].some((p) => p.includes('pdf.worker'))).toBe(true);
+});

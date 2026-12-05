@@ -7,6 +7,8 @@ import {
   serializeError,
 } from '../shared/errors';
 import type {
+  DebugMetricsPayload,
+  WorkerMetricsSnapshot,
   DocClosePayload,
   DocCloseResult,
   DocExportPagesPayload,
@@ -39,10 +41,92 @@ export function getActiveDocCount(): number {
   return activeDocs.size;
 }
 
+// ---------------------------------------------------------------------------
+// Dev/test instrumentation (Phase 1H / H0).
+// Every use is guarded by the compile-time constant `__ALLPDF_METRICS__`, which
+// is `false` in production builds, so the bundler removes this code entirely.
+// ---------------------------------------------------------------------------
+interface WorkerMetricsState {
+  tileRenders: number;
+  tileRenderCounts: Map<string, number>;
+  tileRenderMsTotal: number;
+  tileRenderMsMax: number;
+  thumbnailRenders: number;
+  thumbnailRenderMsTotal: number;
+  workerInFlight: number;
+  workerInFlightPeak: number;
+}
+
+function createWorkerMetricsState(): WorkerMetricsState {
+  return {
+    tileRenders: 0,
+    tileRenderCounts: new Map(),
+    tileRenderMsTotal: 0,
+    tileRenderMsMax: 0,
+    thumbnailRenders: 0,
+    thumbnailRenderMsTotal: 0,
+    workerInFlight: 0,
+    workerInFlightPeak: 0,
+  };
+}
+
+const metrics: WorkerMetricsState | null = __ALLPDF_METRICS__ ? createWorkerMetricsState() : null;
+
+const metricsStarts: Map<string, number> | null = __ALLPDF_METRICS__ ? new Map() : null;
+
+function metricsBegin(requestId: string): void {
+  metricsStarts?.set(requestId, performance.now());
+}
+
+function metricsElapsed(requestId: string): number {
+  const start = metricsStarts?.get(requestId);
+  metricsStarts?.delete(requestId);
+  return start === undefined ? 0 : performance.now() - start;
+}
+
+function metricsTileKey(p: PageRenderTilePayload): string {
+  return `${p.docId}|p${p.pageIndex}|x${p.tileX.toFixed(2)}|y${p.tileY.toFixed(2)}|s${p.scale.toFixed(3)}|${p.tileW}x${p.tileH}`;
+}
+
+function metricsRecordTile(key: string, ms: number): void {
+  if (!metrics) return;
+  metrics.tileRenders++;
+  metrics.tileRenderCounts.set(key, (metrics.tileRenderCounts.get(key) ?? 0) + 1);
+  metrics.tileRenderMsTotal += ms;
+  if (ms > metrics.tileRenderMsMax) metrics.tileRenderMsMax = ms;
+}
+
+function metricsSnapshot(reset: boolean): WorkerMetricsSnapshot {
+  const m = metrics ?? createWorkerMetricsState();
+  const snapshot: WorkerMetricsSnapshot = {
+    activeDocCount: activeDocs.size,
+    tileRenders: m.tileRenders,
+    tileRenderCounts: Object.fromEntries(m.tileRenderCounts),
+    tileRenderMsTotal: Math.round(m.tileRenderMsTotal * 10) / 10,
+    tileRenderMsMax: Math.round(m.tileRenderMsMax * 10) / 10,
+    thumbnailRenders: m.thumbnailRenders,
+    thumbnailRenderMsTotal: Math.round(m.thumbnailRenderMsTotal * 10) / 10,
+    // The DEBUG_METRICS request itself is in flight while the snapshot is taken.
+    workerInFlight: Math.max(0, m.workerInFlight - 1),
+    workerInFlightPeak: m.workerInFlightPeak,
+  };
+  if (reset && metrics) {
+    const inFlight = metrics.workerInFlight;
+    Object.assign(metrics, createWorkerMetricsState());
+    metrics.workerInFlight = inFlight;
+  }
+  return snapshot;
+}
+
 export async function processWorkerRequest(
   request: WorkerRequestEnvelope
 ): Promise<{ reply: WorkerResponseEnvelope; transfers?: Transferable[] }> {
   const { id, action } = request;
+
+  if (__ALLPDF_METRICS__ && action === 'DEBUG_METRICS') {
+    const payload = (request.payload ?? {}) as DebugMetricsPayload;
+    return { reply: { id, action, success: true, result: metricsSnapshot(payload.reset === true) } };
+  }
 
   try {
     const mupdf = await getMuPdf();
@@ -136,6 +220,7 @@ export async function processWorkerRequest(
           throw new CorruptFileError(`Document ${payload.docId} is not loaded or has been closed.`);
         }
 
+        if (__ALLPDF_METRICS__) metricsBegin(id);
         const page = doc.loadPage(payload.pageIndex);
         const { tileX, tileY, tileW, tileH, scale, generation } = payload;
 
@@ -162,6 +247,9 @@ export async function processWorkerRequest(
             tileH
           );
           const bitmap = await createImageBitmap(imgData);
+          if (__ALLPDF_METRICS__) {
+            metricsRecordTile(metricsTileKey(payload), metricsElapsed(id));
+          }
           const result: PageRenderTileResult = {
             docId: payload.docId,
             pageIndex: payload.pageIndex,
@@ -183,6 +271,9 @@ export async function processWorkerRequest(
             pixels.byteOffset,
             pixels.byteOffset + pixels.byteLength
           );
+          if (__ALLPDF_METRICS__) {
+            metricsRecordTile(metricsTileKey(payload), metricsElapsed(id));
+          }
           const result: PageRenderTileResult = {
             docId: payload.docId,
             pageIndex: payload.pageIndex,
@@ -208,6 +299,7 @@ export async function processWorkerRequest(
           throw new CorruptFileError(`Document ${payload.docId} is not loaded or has been closed.`);
         }
 
+        if (__ALLPDF_METRICS__) metricsBegin(id);
         const page = doc.loadPage(payload.pageIndex);
         const bounds = page.getBounds(mupdf.Page.CROP_BOX);
         const pW = Math.abs(bounds[2] - bounds[0]);
@@ -221,6 +313,10 @@ export async function processWorkerRequest(
         const thumbW = pixmap.getWidth();
         const thumbH = pixmap.getHeight();
         const pixels = pixmap.getPixels();
+        if (__ALLPDF_METRICS__ && metrics) {
+          metrics.thumbnailRenders++;
+          metrics.thumbnailRenderMsTotal += metricsElapsed(id);
+        }
 
         if (typeof createImageBitmap === 'function' && typeof ImageData === 'function') {
           const imgData = new ImageData(
@@ -371,7 +467,16 @@ export async function processWorkerRequest(
 // In standard Web Worker context, wire onmessage listener synchronously
 if (typeof self !== 'undefined' && 'addEventListener' in self) {
   self.addEventListener('message', async (event: MessageEvent<WorkerRequestEnvelope>) => {
+    if (__ALLPDF_METRICS__ && metrics) {
+      metrics.workerInFlight++;
+      if (metrics.workerInFlight > metrics.workerInFlightPeak) {
+        metrics.workerInFlightPeak = metrics.workerInFlight;
+      }
+    }
     const { reply, transfers } = await processWorkerRequest(event.data);
+    if (__ALLPDF_METRICS__ && metrics) {
+      metrics.workerInFlight = Math.max(0, metrics.workerInFlight - 1);
+    }
     if (transfers && transfers.length > 0) {
       self.postMessage(reply, transfers);
     } else {

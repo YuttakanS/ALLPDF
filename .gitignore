@@ -7,3 +7,4 @@ test-results
 *.log
 test-corpus/private/
 .vite
+dist-metrics

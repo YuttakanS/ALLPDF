@@ -1,5 +1,8 @@
 import { deserializeError } from '../shared/errors';
 import type {
+  ClientMetricsSnapshot,
+  DebugMetricsPayload,
+  WorkerMetricsSnapshot,
   DocCloseResult,
   DocOpenResult,
   DocPageSizeResult,
@@ -90,6 +93,9 @@ export class WorkerClient {
         resolve: resolve as (val: unknown) => void,
         reject,
       });
+      if (__ALLPDF_METRICS__) {
+        metricsNotePending(this, this.pendingRequests.size);
+      }
 
       try {
         this.transport.postMessage(envelope as WorkerRequestEnvelope, transferList);
@@ -155,11 +161,52 @@ export class WorkerClient {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Dev/test instrumentation (Phase 1H / H0). Every use is guarded by the
+// compile-time constant `__ALLPDF_METRICS__` (false in production builds), so
+// the bundler drops these module-level helpers as unused code.
+// ---------------------------------------------------------------------------
+
+/** Shape of `window.__ALLPDF_DEBUG__`, installed only when `__ALLPDF_METRICS__` is true. */
+export interface AllpdfDebugHook {
+  metrics: (reset?: boolean) => Promise<ClientMetricsSnapshot>;
+}
+
+const metricsPendingPeaks: WeakMap<WorkerClient, number> | null = __ALLPDF_METRICS__
+  ? new WeakMap()
+  : null;
+
+function metricsNotePending(client: WorkerClient, pending: number): void {
+  if (metricsPendingPeaks && pending > (metricsPendingPeaks.get(client) ?? 0)) {
+    metricsPendingPeaks.set(client, pending);
+  }
+}
+
+async function metricsSnapshotFor(
+  client: WorkerClient,
+  reset: boolean
+): Promise<ClientMetricsSnapshot> {
+  const pending = (client as unknown as { pendingRequests: Map<string, unknown> }).pendingRequests;
+  const clientPending = pending.size;
+  const clientPendingPeak = metricsPendingPeaks?.get(client) ?? 0;
+  if (reset) metricsPendingPeaks?.set(client, 0);
+  const worker = await client.send<DebugMetricsPayload, WorkerMetricsSnapshot>('DEBUG_METRICS', {
+    reset,
+  });
+  return { ...worker, clientPending, clientPendingPeak };
+}
+
 let defaultClientInstance: WorkerClient | null = null;
 
 export function getDefaultWorkerClient(): WorkerClient {
   if (!defaultClientInstance) {
     defaultClientInstance = new WorkerClient();
+    if (__ALLPDF_METRICS__ && typeof window !== 'undefined') {
+      const client = defaultClientInstance;
+      (window as unknown as { __ALLPDF_DEBUG__?: AllpdfDebugHook }).__ALLPDF_DEBUG__ = {
+        metrics: (reset?: boolean) => metricsSnapshotFor(client, reset === true),
+      };
+    }
   }
   return defaultClientInstance;
 }

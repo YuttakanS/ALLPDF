@@ -15,7 +15,9 @@ export type WorkerAction =
   | 'DOC_CLOSE'
   | 'PAGE_RENDER_TILE'
   | 'PAGE_RENDER_THUMBNAIL'
-  | 'DOC_EXPORT_PAGES';
+  | 'DOC_EXPORT_PAGES'
+  /** Dev/test only: handled when `__ALLPDF_METRICS__` is true, stripped from production builds. */
+  | 'DEBUG_METRICS';
 
 export interface DocOpenPayload {
   docId: string;
@@ -107,6 +109,38 @@ export interface ExportWarning {
 export interface DocExportPagesResult {
   buffer: ArrayBuffer;
   warnings?: ExportWarning[];
+}
+
+/**
+ * Dev/test instrumentation (Phase 1H / H0). Types only: no runtime cost.
+ * The worker answers DEBUG_METRICS only in builds where `__ALLPDF_METRICS__` is true.
+ */
+export interface DebugMetricsPayload {
+  /** Clear all counters after taking the snapshot. */
+  reset?: boolean;
+}
+
+export interface WorkerMetricsSnapshot {
+  /** Documents currently held open in the worker. */
+  activeDocCount: number;
+  /** Total PAGE_RENDER_TILE requests rendered (not cancelled, not cached). */
+  tileRenders: number;
+  /** Render count per tile key `docId|p<page>|x<pt>|y<pt>|s<scale>|<w>x<h>`. */
+  tileRenderCounts: Record<string, number>;
+  /** Sum and max wall time of tile renders in ms (worker side, incl. bitmap creation). */
+  tileRenderMsTotal: number;
+  tileRenderMsMax: number;
+  thumbnailRenders: number;
+  thumbnailRenderMsTotal: number;
+  /** Requests received by the worker and not yet answered, now and peak. */
+  workerInFlight: number;
+  workerInFlightPeak: number;
+}
+
+export interface ClientMetricsSnapshot extends WorkerMetricsSnapshot {
+  /** Requests sent by the main thread and not yet answered (the real queue), now and peak. */
+  clientPending: number;
+  clientPendingPeak: number;
 }
 
 export interface WorkerRequestEnvelope<T = unknown> {

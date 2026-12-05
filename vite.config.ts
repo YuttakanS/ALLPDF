@@ -2,7 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: {
+    // Dev/test instrumentation flag (src/shared/build-flags.d.ts).
+    // Off only for the production build, so counters cost nothing there.
+    __ALLPDF_METRICS__: JSON.stringify(mode !== 'production'),
+  },
   plugins: [
     react(),
     VitePWA({
@@ -56,4 +61,4 @@ export default defineConfig({
     exclude: ['mupdf'],
   },
   assetsInclude: ['**/*.wasm'],
-});
+}));
