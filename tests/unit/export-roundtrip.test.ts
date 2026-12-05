@@ -83,14 +83,14 @@ describe('Sub-task 1.6: Export, Metadata & Round-trip Verification', () => {
       const reopenedDoc = await PdfDocument.open(exportResult.buffer.slice(0), { client });
       expect(reopenedDoc.pageCount).toBe(2);
 
-      // Original page 0 was 612x792 with rotate 0. With rotationDelta 90, pageSize() swaps width/height
-      const sizePage0 = await reopenedDoc.pageSize(0);
+      // Original page 0 was 612x792 with rotate 0. With rotationDelta 90, width/height swap
+      const [sizePage0, sizePage1] = await reopenedDoc.pageSizes();
+      if (!sizePage0 || !sizePage1) throw new Error('missing page sizes');
       expect(sizePage0.rotate).toBe(90);
       expect(sizePage0.width).toBeCloseTo(792, 0);
       expect(sizePage0.height).toBeCloseTo(612, 0);
 
       // Original page 1 was 792x612 with rotate 90. RotationDelta 0 -> stays rotate 90
-      const sizePage1 = await reopenedDoc.pageSize(1);
       expect(sizePage1.rotate).toBe(90);
 
       // 3. Reopen with PDF.JS (test-only dev dependency)

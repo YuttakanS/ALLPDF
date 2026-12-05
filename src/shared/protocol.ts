@@ -22,17 +22,6 @@ export interface DocOpenResult {
   pageCount: number;
 }
 
-export interface DocPageSizePayload {
-  docId: string;
-  pageIndex: number;
-}
-
-export interface DocPageSizeResult {
-  docId: string;
-  pageIndex: number;
-  size: PageSize;
-}
-
 /** Phase 1H / H2b: every page size of a document in one request */
 export interface DocPageSizesPayload {
   docId: string;
@@ -172,7 +161,6 @@ export interface ClientMetricsSnapshot extends WorkerMetricsSnapshot {
  */
 export interface WorkerActionMap {
   DOC_OPEN: { payload: DocOpenPayload; result: DocOpenResult };
-  DOC_PAGE_SIZE: { payload: DocPageSizePayload; result: DocPageSizeResult };
   DOC_PAGE_SIZES: { payload: DocPageSizesPayload; result: DocPageSizesResult };
   DOC_CLOSE: { payload: DocClosePayload; result: DocCloseResult };
   PAGE_RENDER_TILE: { payload: PageRenderTilePayload; result: PageRenderTileResult };

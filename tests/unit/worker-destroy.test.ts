@@ -78,9 +78,10 @@ describe('H2b: worker frees MuPDF objects', () => {
 
     for (let row = 0; row < 5; row++) expect((await call('PAGE_RENDER_TILE', tile('free1', row))).success).toBe(true);
     expect((await call('PAGE_RENDER_THUMBNAIL', { docId: 'free1', pageIndex: 1, maxDim: 40 })).success).toBe(true);
-    expect((await call('DOC_PAGE_SIZE', { docId: 'free1', pageIndex: 2 })).success).toBe(true);
+    expect((await call('DOC_PAGE_SIZES', { docId: 'free1' })).success).toBe(true);
 
-    expect(pages).toHaveLength(7);
+    // 5 tiles, 1 thumbnail, 3 pages measured
+    expect(pages).toHaveLength(9);
     expectEachOnce(pages, pageDestroys, 'Page');
     expect(pixmapDestroys.calls).toHaveLength(6); // 5 tiles + 1 thumbnail
     expect(new Set(pixmapDestroys.calls).size).toBe(6);

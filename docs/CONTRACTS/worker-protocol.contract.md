@@ -30,9 +30,10 @@ export interface WorkerResponse<T = unknown> {
 1. `DOC_OPEN`:
    - Payload: `{ buffer: ArrayBuffer, password?: string, maxBytes?: number }` (Transfers `buffer`)
    - Response: `{ pageCount: number, docId: string }`
-2. `DOC_PAGE_SIZE`:
-   - Payload: `{ docId: string, pageIndex: number }`
-   - Response: `{ width: number, height: number, rotate: number }`
+2. `DOC_PAGE_SIZES` (Phase 1H / H2b; replaced the one-page `DOC_PAGE_SIZE`, removed in H2b.1):
+   - Payload: `{ docId: string }`
+   - Response: `{ docId: string, sizes: Array<{ width: number, height: number, rotate: number }> }`
+     (points, CropBox, the page's `/Rotate` applied; measured in slices inside the worker queue)
 3. `PAGE_RENDER_TILE`:
    - Payload: `{ docId: string, pageIndex: number, bounds: Rect, scale: number, generation: number }`
    - Response: `{ imageBitmap: ImageBitmap, generation: number }` (Transfers `imageBitmap`)

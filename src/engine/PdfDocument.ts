@@ -76,16 +76,6 @@ export class PdfDocument {
   }
 
   /**
-   * Retrieves page dimensions in points, honoring /Rotate and CropBox.
-   */
-  async pageSize(pageIndex: number): Promise<PageSize> {
-    if (this._isClosed) {
-      throw new Error(`Cannot get page size: document ${this._docId} has been closed.`);
-    }
-    return this._client.pageSize(this._docId, pageIndex);
-  }
-
-  /**
    * Phase 1H / H2b: every page size in one request (until H2b: one request per page).
    */
   async pageSizes(): Promise<PageSize[]> {

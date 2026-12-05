@@ -10,7 +10,7 @@ import type {
   WorkerRequestEnvelope,
   WorkerResponseEnvelope,
 } from '../../src/shared/protocol';
-import { createSyntheticPdf } from '../helpers/synthetic-pdf';
+import { createMixedSizePdf, createSyntheticPdf } from '../helpers/synthetic-pdf';
 import { NodeWorkerTransport } from '../helpers/test-transport';
 
 /** Phase 1H / H2b: page sizes come in one request per document (DOC_PAGE_SIZES). */
@@ -54,7 +54,6 @@ describe('H2b: DOC_PAGE_SIZES', () => {
     await store.openSession(doc, 'big.pdf');
     await waitFor(() => store.getState().pageSizes.size === 500);
     expect(transport.sent.DOC_PAGE_SIZES).toBe(1);
-    expect(transport.sent.DOC_PAGE_SIZE).toBeUndefined();
     expect(store.getState().pageSizes.get(`${doc.docId}:499`)).toEqual({ width: 612, height: 792, rotate: 0 });
 
     // Merged documents take the same path (use-viewer-commands addFiles -> loadDocSizes)
@@ -64,20 +63,26 @@ describe('H2b: DOC_PAGE_SIZES', () => {
     store.registerDocument(merged, 'merged.pdf');
     await store.loadDocSizes(merged);
     expect(transport.sent.DOC_PAGE_SIZES).toBe(2);
-    expect(transport.sent.DOC_PAGE_SIZE).toBeUndefined();
     // The file's /Rotate is applied: a 842x595 page with /Rotate 90 is 595 wide
     expect(store.getState().pageSizes.get(`${merged.docId}:3`)).toEqual({ width: 595, height: 842, rotate: 90 });
     expect(store.getState().pageSizes.size).toBe(504);
   });
 
-  it('the sizes match the one-page request for every page of a mixed document', async () => {
+  it('gives the size of every page of a mixed document, /Rotate applied', async () => {
     const client = new WorkerClient(new NodeWorkerTransport());
-    const doc = await PdfDocument.open(createSyntheticPdf({ pageCount: 3, width: 300, height: 500, rotate: 270 }), {
-      client,
-    });
-    const all = await doc.pageSizes();
-    expect(all).toHaveLength(3);
-    for (let i = 0; i < 3; i++) expect(all[i]).toEqual(await doc.pageSize(i));
+    const doc = await PdfDocument.open(
+      createMixedSizePdf([
+        { pageCount: 1, width: 300, height: 500, rotate: 270 },
+        { pageCount: 1, width: 595, height: 842 },
+        { pageCount: 1, width: 842, height: 595, rotate: 90 },
+      ]),
+      { client }
+    );
+    expect(await doc.pageSizes()).toEqual([
+      { width: 500, height: 300, rotate: 270 },
+      { width: 595, height: 842, rotate: 0 },
+      { width: 595, height: 842, rotate: 90 },
+    ]);
     await doc.close();
   });
 

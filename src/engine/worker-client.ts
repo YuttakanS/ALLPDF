@@ -126,11 +126,6 @@ export class WorkerClient {
     );
   }
 
-  async pageSize(docId: string, pageIndex: number): Promise<PageSize> {
-    const res = await this.send('DOC_PAGE_SIZE', { docId, pageIndex });
-    return res.size;
-  }
-
   /** H2b: every page size of the document in one request */
   async pageSizes(docId: string): Promise<PageSize[]> {
     const res = await this.send('DOC_PAGE_SIZES', { docId });

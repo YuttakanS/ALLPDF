@@ -89,12 +89,13 @@ describe('Sub-task 1.1: PDF Engine Facade & Worker Protocol', () => {
     await doc.close();
   });
 
-  it('retrieves pageSize in points honoring /Rotate and CropBox', async () => {
+  it('retrieves page sizes in points honoring /Rotate and CropBox', async () => {
     // 612 x 792 rotated 90 degrees cw -> effective size is 792 x 612, rotate = 90
     const raw = createSyntheticPdf({ pageCount: 1, width: 612, height: 792, rotate: 90 });
     const doc = await PdfDocument.open(raw, { transport: new NodeWorkerTransport() });
 
-    const size = await doc.pageSize(0);
+    const [size] = await doc.pageSizes();
+    if (!size) throw new Error('no page size');
     expect(size.rotate).toBe(90);
     expect(size.width).toBe(792);
     expect(size.height).toBe(612);
@@ -118,7 +119,7 @@ describe('Sub-task 1.1: PDF Engine Facade & Worker Protocol', () => {
     expect(doc1.isClosed).toBe(true);
 
     // Attempting operations on closed document must reject
-    await expect(doc1.pageSize(0)).rejects.toThrow(/closed/);
+    await expect(doc1.pageSizes()).rejects.toThrow(/closed/);
 
     await doc2.close();
     expect(getActiveDocCount()).toBe(initialActive);

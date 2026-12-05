@@ -15,8 +15,6 @@ import type {
   DocExportPagesResult,
   DocOpenPayload,
   DocOpenResult,
-  DocPageSizePayload,
-  DocPageSizeResult,
   DocPageSizesPayload,
   DocPageSizesResult,
   PageRenderThumbnailPayload,
@@ -266,30 +264,6 @@ export async function processWorkerRequest(
         const result: DocOpenResult = {
           docId: payload.docId,
           pageCount,
-        };
-
-        return {
-          reply: { id, action, success: true, result },
-        };
-      }
-
-      case 'DOC_PAGE_SIZE': {
-        const payload = request.payload as DocPageSizePayload;
-        const doc = activeDocs.get(payload.docId);
-        if (!doc) {
-          throw new CorruptFileError(`Document ${payload.docId} is not loaded or has been closed.`);
-        }
-
-        if (payload.pageIndex < 0 || payload.pageIndex >= doc.countPages()) {
-          throw new Error(
-            `Page index ${payload.pageIndex} out of bounds (0..${doc.countPages() - 1}).`
-          );
-        }
-
-        const result: DocPageSizeResult = {
-          docId: payload.docId,
-          pageIndex: payload.pageIndex,
-          size: measurePage(mupdf, doc, payload.pageIndex),
         };
 
         return {
@@ -616,8 +590,6 @@ function queueEntry(request: WorkerRequestEnvelope): QueueEntry<WorkerRequestEnv
     }
     case 'PAGE_RENDER_THUMBNAIL':
       return { value: request, priority: PRIORITY.thumbnail, docId: (request.payload as PageRenderThumbnailPayload).docId };
-    case 'DOC_PAGE_SIZE':
-      return { value: request, priority: PRIORITY.pageSizes, docId: (request.payload as DocPageSizePayload).docId };
     case 'DOC_PAGE_SIZES':
       return { value: request, priority: PRIORITY.pageSizes, docId: (request.payload as DocPageSizesPayload).docId };
     default:
@@ -686,7 +658,19 @@ export function createWorkerDispatcher(post: ReplyPoster, options: WorkerDispatc
   const answer: ReplyPoster = (reply, transfers) => {
     inQueueOrRunning--;
     if (__ALLPDF_METRICS__ && metrics) metrics.workerInFlight = Math.max(0, metrics.workerInFlight - 1);
-    post(reply, transfers);
+    // H2b.1 (Reviewer N1): a reply that cannot be posted (e.g. a transfer the browser
+    // refuses) is answered with the error instead, and the queue goes on. Before, the
+    // throw left drain(): that request never got an answer and the queue stopped until
+    // the next message arrived.
+    try {
+      post(reply, transfers);
+    } catch (err) {
+      try {
+        post({ id: reply.id, action: reply.action, success: false, error: serializeError(err) });
+      } catch (again) {
+        console.error('Worker could not post a reply:', again);
+      }
+    }
   };
   const queue = new RequestQueue<WorkerRequestEnvelope>({
     onDrop: (request) => {

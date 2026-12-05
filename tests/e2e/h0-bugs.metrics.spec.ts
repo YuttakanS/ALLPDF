@@ -252,7 +252,6 @@ test.describe('H2b worker pipeline', () => {
     const opened = await getMetrics(page);
     test.info().annotations.push({ type: 'requests', description: JSON.stringify(opened.requestsByAction) });
     expect(opened.requestsByAction.DOC_PAGE_SIZES).toBe(1);
-    expect(opened.requestsByAction.DOC_PAGE_SIZE).toBeUndefined();
 
     await page.getByTestId('file-merge-input').setInputFiles({
       name: 'more.pdf',
@@ -263,6 +262,5 @@ test.describe('H2b worker pipeline', () => {
     expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
     const merged = await getMetrics(page);
     expect(merged.requestsByAction.DOC_PAGE_SIZES).toBe(2);
-    expect(merged.requestsByAction.DOC_PAGE_SIZE).toBeUndefined();
   });
 });

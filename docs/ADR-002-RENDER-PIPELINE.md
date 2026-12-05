@@ -257,7 +257,7 @@ Measured after H2a:
 3. **`DOC_PAGE_SIZES`.** One request returns the sizes of all pages (the file's `/Rotate`
    applied). The worker measures in slices of 8 ms and puts the rest back in the queue, so
    a 2000-page file does not hold up the first tiles. Merged files take the same path.
-   `DOC_PAGE_SIZE` stays for single pages.
+   `DOC_PAGE_SIZE` stayed for single pages until H2b.1, which removed it (no caller).
 4. **Rotation in the worker.** The tile request carries the page rotation (0/90/180/270).
    The worker turns the page with an exact quarter-turn matrix before the scale and the
    tile offset (`displayMatrix`), so tile coordinates are those of the page as displayed.
