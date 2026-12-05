@@ -977,3 +977,60 @@ Commits:
 
 ### Dependencies Added
 - None.
+
+## Phase 1H / H4: Errors and UX (`branch: phase-1h`)
+
+Commits:
+| Commit | Content |
+|---|---|
+| `0ff2246` | failed and dropped commands tell the user; export name from the file |
+| `2827f1c` | export warnings name the file and come from i18n |
+| `a1c2422` | App text through i18n; the error banner can be closed |
+| `6cfbc18` | split and help dialogs modal for the keyboard; Delete needs focus in the pages |
+| (this commit) | LOG, PLAN status |
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| e2e: merging a broken file → an error toast | Pass | `command-feedback.spec.ts` (toast with the file name, `role=alert`; the good file of the same choice still merges); `h0-bugs.metrics.spec.ts` bug e passes without its expected-failure marker |
+| Unit: no hard-coded Thai or English text in `src/app/**/*.tsx` | Pass | `no-hardcoded-text.test.ts`: TypeScript parser over every component; a self-test shows it finds each kind. Before the fix it listed 7 texts in `App.tsx` and 1 in `ProgressIndicator.tsx` |
+| Export of `รายงาน.pdf` is offered as `รายงาน_แก้ไข.pdf` | Pass | `command-feedback.test.ts` (unit), `command-feedback.spec.ts` (download name in the browser) |
+| Toast with the reason when merge / export / split fails | Pass | `command-feedback.test.ts`: reason = the i18n text of the error code, never the engine's message |
+| Outline warning with the file name, not the internal id | Pass | `export-warnings.test.ts`, e2e in `command-feedback.spec.ts` |
+| Export with no page left tells the user | Pass | unit + e2e |
+| Export / split dropped because another file was opened tells the user, without holding up the new file | Pass | `command-feedback.test.ts`, `stale-results.test.ts` |
+| Error banner has a close button | Pass | `dialogs-and-keys.spec.ts` |
+| Delete / Backspace only with the focus in the viewer or the sidebar | Pass | `dialogs-and-keys.spec.ts` |
+| Split and Help dialogs: Escape, focus trap, focus return, same helper as the password dialog | Pass | `dialogs-and-keys.spec.ts`; `use-modal-dialog.ts` is used by all three; the password dialog's own tests (`open-flow.spec.ts`) pass unchanged |
+
+### Files
+- New: `src/app/errors/export-warnings.ts`, `src/app/viewer/use-modal-dialog.ts`, `tests/unit/command-feedback.test.ts`, `tests/unit/export-warnings.test.ts`, `tests/unit/no-hardcoded-text.test.ts`, `tests/e2e/command-feedback.spec.ts`, `tests/e2e/dialogs-and-keys.spec.ts`.
+- Changed, in the PLAN list: `App.tsx`, `PdfViewer.tsx`, `SplitDialog.tsx`, `pdf.worker.ts`, `th.ts`, `en.ts`.
+- Changed, outside the PLAN list: `use-viewer-commands.ts` (where merge / export / split run since H1a), `session-store.ts` (error toasts stay 8 s), `ToastContainer.tsx` (type `error`), `HelpDialog.tsx`, `PasswordDialog.tsx` (uses the shared helper), `ProgressIndicator.tsx`, `ViewerViewport.tsx` and `ThumbnailSidebar.tsx` (`tabIndex`), `src/shared/protocol.ts` (`ExportWarning` is `{ code, docId }`), `tests/helpers/synthetic-pdf.ts` (`outline` option).
+
+### Existing tests changed
+- `stale-results.test.ts`: the two cases "export / split finishing after a new file was opened" expected no toast in the new session; H4 asks for exactly one (the cancel message). They now expect that one toast and nothing else changed. The fixture warning has the new shape.
+- `help-keys.spec.ts` "Delete while Help is open": clicks a page first, because Delete now needs the focus in the pages. Assertions unchanged.
+- `h0-bugs.metrics.spec.ts`: the expected-failure marker of bug e is removed (the bug is fixed; the test body is unchanged). It was the last marker, so the `H0_UNMARKED` switch is removed.
+
+### Behaviour changes a user can notice
+- A merge with one bad file no longer stops at that file: the files after it are still added.
+- Delete / Backspace with the focus on a toolbar button, or nowhere, no longer removes a page.
+- The default export name is `<file>_แก้ไข.pdf` (English: `<file>_edited.pdf`); a document without a file name (demo) keeps `เอกสาร_ส่งออก.pdf` in Thai and gets `exported_document.pdf` in English.
+- Thai texts no longer carry the English in brackets ("เปิดไฟล์ PDF (Open)" → "เปิดไฟล์ PDF"); the outline warning shows one language.
+
+### Deviations
+- The split dialog's validation messages come from `src/engine/split/range-parser.ts` as Thai + English pairs and are still shown in both languages. They are outside `src/app/**/*.tsx`; moving them to i18n changes the parser's result type and its tests. Left for H6.
+- Thumbnails cannot be reached with Tab (the sidebar takes the focus on a click only). Keyboard access to thumbnails was not in H4.
+
+### Bundle (production)
+- `index` 329.67 kB (102.39 kB gzip), was 324.02 kB (101.05 kB gzip) after H3.
+- `pdf.worker` 9.69 kB, was 9.93 kB.
+
+### Not checked
+- Screen readers (roles and names are set; nothing was listened to).
+- The save dialog of `showSaveFilePicker` (the e2e removes it and checks the download name).
+- Other browsers and real devices.
+
+### Dependencies Added
+- None (`typescript`, already a dev dependency, is imported by one unit test).
