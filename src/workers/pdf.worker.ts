@@ -97,8 +97,15 @@ function metricsElapsed(requestId: string): number {
   return start === undefined ? 0 : performance.now() - start;
 }
 
+/**
+ * The tile a render is for: document, page, rotation, tile origin and scale (zoom x
+ * DPR). H2b.1: no pixel size any more. An edge tile asked for before the page size
+ * was known has another size than the same tile asked again with the real size, and
+ * counting the two as different tiles hid the extra render (Reviewer S1: A4 showed
+ * 1.00 renders per tile instead of 1.16).
+ */
 function metricsTileKey(p: PageRenderTilePayload): string {
-  return `${p.docId}|p${p.pageIndex}|r${p.rotation}|x${p.tileX.toFixed(2)}|y${p.tileY.toFixed(2)}|s${p.scale.toFixed(3)}|${p.tileW}x${p.tileH}`;
+  return `${p.docId}|p${p.pageIndex}|r${p.rotation}|x${p.tileX.toFixed(2)}|y${p.tileY.toFixed(2)}|s${p.scale.toFixed(3)}`;
 }
 
 function metricsRecordTile(key: string, ms: number): void {

@@ -10,13 +10,12 @@ import {
   longTasksBetween,
   now,
   tileStats,
-  visiblePageIndices,
   waitForPageDrawn,
   waitForWorkerIdle,
   whiteSamplesInVisiblePart,
   zoomTo,
-  type TileStats,
 } from '../helpers/perf-probe';
+import { expectRendersOncePerTile, expectSharpAt, openViaInput } from '../helpers/tile-checks';
 
 /**
  * Phase 1H / H0: one test per suspected Phase 1 bug. Each test asserts the
@@ -31,13 +30,6 @@ const MARK = !process.env.H0_UNMARKED;
 
 const toolbarPageCount = (page: Page) => page.getByTestId('page-count');
 
-async function openViaInput(page: Page, buffer: ArrayBuffer, name: string) {
-  await page.getByTestId('file-input').setInputFiles({
-    name,
-    mimeType: 'application/pdf',
-    buffer: Buffer.from(buffer),
-  });
-}
 
 const docA = () => createSyntheticPdf({ pageCount: 3, content: true, label: 'DOC-A', seed: 1 });
 const docB = () => createSyntheticPdf({ pageCount: 5, content: true, label: 'DOC-B', seed: 2 });
@@ -187,63 +179,6 @@ test.describe('H0 bug confirmation (expected failures)', () => {
     expect(after.activeDocCount).toBe(1);
   });
 });
-
-/** H2a: every tile in each mounted page's viewport window is drawn at `zoom`, and no visible part is white. */
-async function expectSharpAt(page: Page, zoom: number) {
-  const debug = await getTileDebug(page);
-  expect(debug.pages.length).toBeGreaterThan(0);
-  for (const p of debug.pages) {
-    expect({ pageIndex: p.pageIndex, zoom: p.zoom }).toEqual({ pageIndex: p.pageIndex, zoom });
-    expect({ pageIndex: p.pageIndex, missing: p.missing }).toEqual({ pageIndex: p.pageIndex, missing: [] });
-  }
-  const visible = await visiblePageIndices(page);
-  expect(visible.length).toBeGreaterThan(0);
-  for (const index of visible) {
-    const s = await whiteSamplesInVisiblePart(page, index, 0);
-    expect({ index, ...s }).toMatchObject({ index, white: 0 });
-  }
-}
-
-/**
- * H2a: open `pageCount` pages, jump-scroll through the first half, zoom to 250 %:
- * each phase renders every tile about once (<= 1.1, max 2) and leaves it sharp.
- */
-async function expectRendersOncePerTile(page: Page, pageCount: number) {
-  test.setTimeout(240_000);
-  await page.goto('/');
-  await openViaInput(page, createSyntheticPdf({ pageCount, content: true, seed: 7 }), 'h2a.pdf');
-  await waitForPageDrawn(page, 0, 30_000);
-  expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
-  const phases: Record<string, TileStats> = {};
-  phases.open = tileStats(await getMetrics(page, true));
-  await expectSharpAt(page, 1);
-
-  // Jump through the first half of the document, then stop
-  const container = page.getByTestId('viewer-container');
-  for (let i = 1; i <= 10; i++) {
-    await container.evaluate((el, f) => {
-      el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
-    }, i / 20);
-    await page.waitForTimeout(80);
-  }
-  expect((await waitForWorkerIdle(page, 60_000)).idle).toBe(true);
-  phases.scroll = tileStats(await getMetrics(page, true));
-  await expectSharpAt(page, 1);
-
-  // Zoom in step by step to 250 %, then stop
-  await zoomTo(page, 250);
-  await expect(page.getByTestId('zoom-display')).toHaveText('250%');
-  expect((await waitForWorkerIdle(page, 120_000)).idle).toBe(true);
-  phases.zoom = tileStats(await getMetrics(page, true));
-  await expectSharpAt(page, 2.5);
-
-  test.info().annotations.push({ type: 'tile-stats', description: JSON.stringify({ pageCount, ...phases }) });
-  for (const [phase, stats] of Object.entries(phases)) {
-    expect(stats.uniqueTiles, phase).toBeGreaterThan(0);
-    expect(stats.rendersPerTile, phase).toBeLessThanOrEqual(1.1);
-    expect(stats.maxRendersOneTile, phase).toBeLessThanOrEqual(2);
-  }
-}
 
 test.describe('H2a render pipeline', () => {
   for (const dpr of [1, 2]) {

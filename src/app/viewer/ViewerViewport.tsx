@@ -136,6 +136,7 @@ export const ViewerViewport = memo(function ViewerViewport() {
               doc={docs.get(layout.entry.sourceDocId) || session.primaryDoc}
               pageEntry={layout.entry}
               pageSize={layout.size}
+              sizeKnown={layout.sizeKnown}
               scale={zoom}
               dpr={dpr}
               sessionId={session.id}

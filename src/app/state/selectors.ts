@@ -16,9 +16,16 @@ export interface PageLayout {
   width: number;
   height: number;
   size: PageSize;
+  /**
+   * H2b.1: the real size of the page is known. Until then the page is laid out at
+   * DEFAULT_SIZE but asks for no tiles: tiles asked with the default size were
+   * rendered again at the real size (Reviewer S1, A4 1.16-1.30 renders per tile).
+   */
+  sizeKnown: boolean;
 }
 
-const DEFAULT_SIZE: PageSize = { width: 612, height: 792, rotate: 0 };
+/** Size of a page until its real size arrives (Letter) */
+export const DEFAULT_SIZE: PageSize = { width: 612, height: 792, rotate: 0 };
 const EMPTY_PAGES: PageEntry[] = [];
 
 /** Single-entry memo: recomputes only when one of the inputs changes identity. */
@@ -57,11 +64,12 @@ const layoutsMemo = memo(
   (pages: PageEntry[], sizes: ViewerState['pageSizes'], zoom: number): PageLayout[] => {
     let top = 0;
     return pages.map((entry, index) => {
-      const size = sizes.get(`${entry.sourceDocId}:${entry.sourcePageIndex}`) || DEFAULT_SIZE;
+      const known = sizes.get(`${entry.sourceDocId}:${entry.sourcePageIndex}`);
+      const size = known ?? DEFAULT_SIZE;
       const isRotatedQuarter = entry.rotationDelta === 90 || entry.rotationDelta === 270;
       const width = (isRotatedQuarter ? size.height : size.width) * zoom;
       const height = (isRotatedQuarter ? size.width : size.height) * zoom;
-      const layout = { index, entry, top, width, height, size };
+      const layout = { index, entry, top, width, height, size, sizeKnown: known !== undefined };
       top += height + PAGE_GAP;
       return layout;
     });

@@ -11,6 +11,8 @@ export interface PageViewProps {
   sessionId: number;
   pageEntry: PageEntry;
   pageSize: PageSize;
+  /** H2b.1: `pageSize` is the page's real size; no tile is asked for until it is */
+  sizeKnown: boolean;
   scale: number;
   dpr: number;
   scheduler: TileScheduler;
@@ -109,6 +111,7 @@ export const PageView: React.FC<PageViewProps> = ({
   sessionId,
   pageEntry,
   pageSize,
+  sizeKnown,
   scale,
   dpr,
   scheduler,
@@ -141,7 +144,8 @@ export const PageView: React.FC<PageViewProps> = ({
   // Layout effect: a new or moved canvas is filled and redrawn before paint
   useLayoutEffect(() => {
     const pageEl = pageRef.current;
-    if (!pageEl) return;
+    // H2b.1: the box shows at the default size; its tiles wait for the real size
+    if (!pageEl || !sizeKnown) return;
 
     const st = (tilesRef.current ??= {
       view: '',
@@ -319,6 +323,7 @@ export const PageView: React.FC<PageViewProps> = ({
       }
     }
   }, [
+    sizeKnown,
     doc,
     sessionId,
     pageIndex,

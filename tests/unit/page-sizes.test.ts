@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PdfDocument, WorkerClient } from '../../src/engine';
 import type { IWorkerTransport } from '../../src/engine/worker-client';
+import { DEFAULT_SIZE, selectPageLayouts } from '../../src/app/state/selectors';
 import { SessionStore } from '../../src/app/state/session-store';
 import { createWorkerDispatcher } from '../../src/workers/pdf.worker';
 import type {
@@ -145,5 +146,49 @@ describe('H2b: DOC_PAGE_SIZES', () => {
     expect(r?.success).toBe(false);
     expect(r?.error?.stale).toBe(true);
     expect(dispatcher.pending).toBe(0);
+  });
+});
+
+describe('H2b.1: pages wait for their real size before asking for tiles (Reviewer S1)', () => {
+  it('a page is laid out at the default size with sizeKnown false until its size arrives', async () => {
+    const client = new WorkerClient(new NodeWorkerTransport());
+    const store = new SessionStore();
+    stores.push(store);
+    const doc = await PdfDocument.open(createSyntheticPdf({ pageCount: 3, width: 595, height: 842 }), { client });
+    // Hold the answer back to see the state before it
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const real = doc.pageSizes.bind(doc);
+    vi.spyOn(doc, 'pageSizes').mockImplementation(async () => {
+      await gate;
+      return real();
+    });
+    await store.openSession(doc, 'a4.pdf');
+
+    const before = selectPageLayouts(store.getState());
+    expect(before.map((l) => l.sizeKnown)).toEqual([false, false, false]);
+    expect(before[0]?.size).toEqual(DEFAULT_SIZE);
+
+    release();
+    await waitFor(() => store.getState().pageSizes.size === 3);
+    const after = selectPageLayouts(store.getState());
+    expect(after.map((l) => l.sizeKnown)).toEqual([true, true, true]);
+    expect(after[2]?.size).toEqual({ width: 595, height: 842, rotate: 0 });
+  });
+
+  it('when the sizes cannot be read the pages get the default size, so they are still drawn', async () => {
+    const client = new WorkerClient(new NodeWorkerTransport());
+    const store = new SessionStore();
+    stores.push(store);
+    const doc = await PdfDocument.open(createSyntheticPdf({ pageCount: 4 }), { client });
+    vi.spyOn(doc, 'pageSizes').mockRejectedValue(new Error('worker failed'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await store.openSession(doc, 'broken-sizes.pdf');
+    await waitFor(() => store.getState().pageSizes.size === 4);
+    const layouts = selectPageLayouts(store.getState());
+    expect(layouts.every((l) => l.sizeKnown)).toBe(true);
+    expect(layouts[3]?.size).toEqual(DEFAULT_SIZE);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 });

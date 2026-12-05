@@ -15,6 +15,7 @@ import { TileCache } from '../viewer/tile-cache';
 import { TileScheduler } from '../viewer/tile-scheduler';
 import type { ToastItem } from '../viewer/ToastContainer';
 import {
+  DEFAULT_SIZE,
   findLayoutAt,
   selectActivePageIds,
   selectActivePages,
@@ -278,6 +279,11 @@ export class SessionStore {
     } catch (err) {
       // The session ended meanwhile (its documents were closed): nothing to do
       if (this.state.session !== session) return;
+      // H2b.1: pages wait for their size before asking for tiles; without sizes they
+      // are drawn at the default size rather than not at all
+      const next = new Map(this.state.pageSizes);
+      for (let i = 0; i < doc.pageCount; i++) next.set(`${doc.docId}:${i}`, DEFAULT_SIZE);
+      this.setState({ pageSizes: next });
       throw err;
     }
     if (this.state.session !== session) return;
