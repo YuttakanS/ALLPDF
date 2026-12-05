@@ -1,4 +1,4 @@
-export { PdfViewer } from './PdfViewer';
+export { PdfViewer, type PdfViewerProps } from './PdfViewer';
 export { Toolbar, type ToolbarProps } from './Toolbar';
 export { ViewerViewport } from './ViewerViewport';
 export { PageView, type PageViewProps } from './PageView';

@@ -139,6 +139,8 @@ describe('H1a: SessionStore', () => {
     const unsubscribe = store.subscribe(() => calls++);
     store.setState({ zoom: store.getState().zoom });
     store.setFlag('showSidebar', store.getState().showSidebar);
+    // Escape with nothing selected must not re-render (it would drop other Escape handlers)
+    store.clearSelection();
     expect(calls).toBe(0);
 
     // Scrolling inside page 1 changes scrollTop only; the current page stays

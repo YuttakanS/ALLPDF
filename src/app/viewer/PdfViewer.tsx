@@ -17,7 +17,12 @@ import { ViewerViewport } from './ViewerViewport';
  * sidebar, page viewport and dialogs, and wires keyboard shortcuts and file drops.
  * It renders nothing until a session is open.
  */
-export const PdfViewer: React.FC = () => {
+export interface PdfViewerProps {
+  /** Session this viewer instance belongs to (App remounts the viewer per session). */
+  sessionId: number;
+}
+
+export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
   const { t, locale } = useI18n();
   const store = useSessionStore();
   const commands = useViewerCommands();
@@ -89,7 +94,9 @@ export const PdfViewer: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [store, commands]);
 
-  if (!session) return null;
+  // The store switches to a new session before App remounts the viewer; render nothing
+  // in between so the old instance never shows or requests the new session's pages.
+  if (!session || session.id !== sessionId) return null;
 
   // Drag and drop onto the viewer merges files into the session
   const handleDragOver = (e: React.DragEvent) => {

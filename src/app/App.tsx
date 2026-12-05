@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { PdfDocument } from '../engine';
 import { I18nProvider } from './i18n';
 import { SessionStore, SessionStoreContext } from './state/session-store';
@@ -7,7 +7,16 @@ import { PdfViewer } from './viewer';
 export const AppContent: React.FC = () => {
   const [isIsolated, setIsIsolated] = useState<boolean>(false);
   const [store] = useState(() => new SessionStore());
-  const session = useSyncExternalStore(store.subscribe, () => store.getState().session);
+  // Only App mirrors the session into React state; components inside the viewer read
+  // the store with useSyncExternalStore. A useSyncExternalStore update always renders
+  // synchronously, which here mounted the whole viewer inside the file-open
+  // continuation; a normal state update mounts it in React's scheduler task, right
+  // before the browser frame, as before H1a (viewer.spec long-task check).
+  const [session, setSession] = useState(() => store.getState().session);
+  useEffect(() => {
+    setSession(store.getState().session);
+    return store.subscribe(() => setSession(store.getState().session));
+  }, [store]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -173,7 +182,7 @@ export const AppContent: React.FC = () => {
       <main style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
         {session ? (
           <SessionStoreContext.Provider value={store}>
-            <PdfViewer key={session.id} />
+            <PdfViewer key={session.id} sessionId={session.id} />
           </SessionStoreContext.Provider>
         ) : (
           <div
