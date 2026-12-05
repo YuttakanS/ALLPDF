@@ -872,7 +872,7 @@ Commits:
 | Criterion | Result | Evidence |
 |---|---|---|
 | CI on `origin/phase-1h` passes | Pending | Checked after Headcode pushes |
-| `viewer.spec.ts` at CPU 4×, 5 runs in a row | Pass: 5/5 (also 5/5 at 6×) | `ALLPDF_CPU_THROTTLE=4 … --repeat-each 5`; long tasks after load before/after in ADR-002 part 3 |
+| `viewer.spec.ts` at CPU 4×, 5 runs in a row | Pass: 5/5 (also 5/5 at 6× then; re-measured in H3 at 6×: 51–57 ms in the first jump, ADR-002 part 4) | `ALLPDF_CPU_THROTTLE=4 … --repeat-each 5`; long tasks after load before/after in ADR-002 part 3 |
 | Failure message lists every long task | Pass | `viewer.spec.ts`: `{startMs, durationMs}` per task |
 | Renders per tile ≤ 1.1 (Letter, A4, A4L, A5; 100 and 500 pages; DPR 1 and 2) | Pass: 1.00 everywhere | `page-size-probe.mjs`; e2e `page-sizes.metrics.spec.ts` (A4, A4L at 100 pages; A4 at 500 pages DPR 1) fails when the `sizeKnown` gate is removed (1.22 / 1.17 at DPR 1, 1.67 at 500 pages). On `3c48a05` as built it would report 1.00: that build counted the tile pixel size in the key, so the extra renders did not show |
 | Picture e2e fails on `a8822ea`, passes on HEAD | Pass | 8 of 8 fail on `a8822ea` (24,811–118,951 px differ), 0 px differ on HEAD |
@@ -912,6 +912,68 @@ Commits:
 ### Not checked
 - Real devices, touch scrolling, other browsers; Linux/CI until the push.
 - Zoom anchoring with pinch zoom (there is none yet) and with fit-width/fit-page on a page wider than the view.
+
+### Dependencies Added
+- None.
+
+## Phase 1H / H3: Memory and lifecycle (`branch: phase-1h`)
+
+Commits:
+| Commit | Content |
+|---|---|
+| `da4a999` | `DOC_CLOSE` frees the MuPDF document at once |
+| `3b9572f` | thumbnail cache: LRU with a 16 MB ceiling |
+| `af9271b` | a merged document that nothing can show again is closed |
+| `9b8781b` | size ceilings: 200 MB a file, 400 MB a session, refused before reading |
+| `32fc091` | probe: worker heap over open/close rounds |
+| `161a6bd` | rotation placeholder without copying pixels; pages centred by layout |
+| (this commit) | ADR-002 part 4, LOG, PLAN status; `h2a-probe.mjs --hide` |
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| Unit: 20 rounds of open and close, documents in the worker back to 0 | Pass | `worker-close.test.ts`: count back to the start after every round, 20 `destroy()` calls, each document once (before: 0 calls) |
+| Documents closed when the session ends | Pass (since H1a) | `session-store.test.ts` (existing) |
+| Documents closed when removed and no longer in the undo history | Pass | `session-store.test.ts`: merge undone + redo dropped; remove step pushed out of a 3-step history; a merge still loading and the primary document stay open |
+| `DOC_CLOSE` calls `destroy()` on the `PDFDocument` | Pass | `worker-close.test.ts`; closing twice or an unknown id destroys nothing |
+| Thumbnail cache within its ceiling with 2,000 pages | Pass: ≤ 16.0 MB, ≤ 302 bitmaps | `thumbnail-cache.metrics.spec.ts` (before: 52.6 MB after 948 thumbnails) |
+| Files over 400 MB together: a warning, no crash | Pass (unit) | `size-limits.test.ts`: the file that would pass 400 MB is not read and not added, a warning toast names it, the next file still merges. Not run with real 400 MB files |
+| Warning when one file is too large | Pass | `size-limits.test.ts`: merge → warning toast; open → `TooLarge` message, file not read |
+| Cause of the mount work at CPU 6× | Measured, not changed | ADR-002 part 4: no long task after open any more; the layout left is the first text layout of the toolbar (about half) and the sidebar |
+| Long task when turning a page at 400 % DPR 2 (from the H2b.1 review, N3) | Fixed: 4–6 of 56–107 ms per 4 turns → 0 | `wheel-probe.mjs --rotate 4`, 3 runs; `rotation-placeholder.metrics.spec.ts` |
+| Performance: worker heap before / after closing | 38.3 → 32.7 MB after 10 rounds | `h3-close-probe.mjs`, 2 runs each; ADR-002 part 4 |
+
+### Files
+- New: `src/shared/limits.ts`, `tests/unit/worker-close.test.ts`, `tests/unit/size-limits.test.ts`, `tests/e2e/thumbnail-cache.metrics.spec.ts`, `tests/e2e/rotation-placeholder.metrics.spec.ts`, `tests/perf/h3-close-probe.mjs`.
+- Changed, in the PLAN list: `ThumbnailSidebar.tsx`, `tile-cache.ts` (`deleteWhere`), `session-store.ts`, `pdf.worker.ts`.
+- Changed, outside the PLAN list:
+  - `src/engine/page-model/*`: `referencedDocIds()` on commands, the command manager and the model.
+  - `document-opener.ts`, `use-viewer-commands.ts`, `App.tsx`: size checks before reading; `th.ts`, `en.ts`: 2 new messages.
+  - `PageView.tsx`, `ViewerViewport.tsx`: rotation placeholder and centring (review item N3 of H2b.1, moved to H3 in PLAN).
+  - `tests/perf/wheel-probe.mjs` (`--rotate`), `tests/perf/h2a-probe.mjs` (`--hide`), `tests/e2e/prod-bundle.spec.ts` (one more marker).
+- `src/shared/errors.ts` (in the PLAN list) did not need a change: `TooLargeError` was there.
+
+### Existing tests changed
+- `session-store.test.ts`: the fake thumbnail bitmap has a width and a height (the cache counts bytes). Assertions unchanged.
+- No other existing test changed.
+
+### Fragile on a slower machine (CI)
+- `thumbnail-cache.metrics.spec.ts`: 60 scroll steps over 2,000 pages, about 20 s here, timeout 180 s.
+- `rotation-placeholder.metrics.spec.ts` compares screenshots pixel for pixel at DPR 1 (the worker's tile answers are held back by a wrapper around `Worker`). Another compositor could round a turned layer differently.
+
+### Deviations and corrections
+- **Correction to H2b.1.** ADR-002 part 3 and the H2b.1 LOG said `viewer.spec.ts` passes 5/5 at CPU 6×. Re-measured now on the H2b.1 build and the H3 build: at 6× the first scroll jump has a task of 51–57 ms in most runs, and the spec fails 4 of 5 runs. At 4× (the criterion of H2b.1) it passes 5/5. Details in ADR-002 part 4.
+- The 400 MB case is tested with files that report their size, not with 400 MB of bytes.
+- The size of a merged file counts until the document is closed; a document whose pages are all deleted but can be restored still counts.
+
+### Bundle (production)
+- `index` 324.02 kB (101.05 kB gzip), was 320.64 kB (100.15 kB gzip).
+- `pdf.worker` 9.93 kB, was 9.74 kB.
+
+### Not checked
+- Real devices and other browsers; a real file near 200 MB (memory use of MuPDF for such a file is not measured).
+- The rotation placeholder at DPR 2 and at fractional DPR on screen (the long-task probe ran at DPR 2; the picture test at DPR 1).
+- A rotation while a page is scrolled so that only a part of its old canvases exists: the placeholder covers that part only (the rest is white until the tiles come), as before.
 
 ### Dependencies Added
 - None.

@@ -12,6 +12,7 @@
 // `vite build --mode metrics --minify false` to get readable function names):
 //   node tests/perf/h2a-probe.mjs --url http://127.0.0.1:4175/ --pages 500 --runs 3 [--dpr 2] [--trace]
 //     [--phases open,scroll,zoom] [--deliver prebuilt|input] [--task-ms 50] [--throttle 6]
+//     [--hide toolbar,sidebar,pages]
 // Output: one `[H2A-PROBE] {json}` line per run.
 import { chromium, devices } from '@playwright/test';
 import { TRACE_CATEGORIES, analyzeTrace } from './trace-analysis.mjs';
@@ -37,6 +38,14 @@ const deliver = String(arg('deliver', 'prebuilt'));
 const taskMs = Number(arg('task-ms', 50));
 // CPU slowdown of the page (DevTools CPU throttling; H2b: long task at 6x)
 const throttle = Number(arg('throttle', 1));
+// H3: leave parts of the viewer out of the layout (display: none), to see what the
+// layout at mount is spent on: --hide toolbar,sidebar,pages
+const hide = String(arg('hide', '')).split(',').filter(Boolean);
+const HIDE_CSS = {
+  toolbar: '[data-testid="viewer-toolbar"]{display:none !important}',
+  sidebar: '[data-testid="thumbnail-sidebar"]{display:none !important}',
+  pages: '[data-testid="page-container"]{display:none !important}',
+};
 
 const { createSyntheticPdf } = await import('../helpers/synthetic-pdf.ts');
 const pdf = Buffer.from(createSyntheticPdf({ pageCount: pages, content: true, label: `PERF-${pages}` }));
@@ -85,6 +94,15 @@ for (let run = 1; run <= runs; run++) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...devices['Desktop Chrome'], deviceScaleFactor: dpr });
   const page = await context.newPage();
+  if (hide.length > 0) {
+    await page.addInitScript((css) => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style');
+        style.textContent = css;
+        document.head.appendChild(style);
+      });
+    }, hide.map((h) => HIDE_CSS[h] ?? '').join(' '));
+  }
   if (throttle > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
   await page.addInitScript(() => {
     window.__probeLongTasks = [];

@@ -392,9 +392,9 @@ Before = `3c48a05` (H2b) unless said otherwise.
 
 | Metric | Before | After |
 |---|---|---|
-| `viewer.spec.ts` at CPU 4× / 6× | fails (long task after load) | 5/5 and 5/5 pass |
+| `viewer.spec.ts` at CPU 4× / 6× | fails (long task after load) | 5/5 and 5/5 pass (6×: see the correction in part 4) |
 | Long tasks after load, 100 pages, CPU 4× | 67–79 ms (`a8822ea` 64–79) | none |
-| Long tasks after load, 100 pages, CPU 6× | 104–113 ms (`a8822ea` 102–113) | none |
+| Long tasks after load, 100 pages, CPU 6× | 104–113 ms (`a8822ea` 102–113) | none (re-measured in H3: 51–57 ms, see part 4) |
 | Renders per tile at open, Letter | 1.00 | 1.00 |
 | Renders per tile at open, A4 / A4 landscape / A5 (100 and 500 pages, DPR 1 and 2) | 1.08–1.44 / 1.06–1.33 / 1.10–1.43 | 1.00 / 1.00 / 1.00 |
 | First page complete, A4, DPR 1: 100 / 500 / 2000 pages (median of 5) | 258 / 347 / 568 ms | 264 / 332 / 552 ms |
@@ -422,3 +422,72 @@ Notes:
   each new strip it may overlap; the cost of one turn was not measured. Measure in H3.
 - **Backing store** at a page border is a little higher (99.2 vs 89.6 MB) because strips
   cover 2 pad rows above and below the window; still far under 256 MB.
+
+## Part 4 — memory, lifecycle and the mount work (H3)
+
+### Decisions
+1. **`DOC_CLOSE` frees the document.** The worker calls `destroy()` on the `PDFDocument`
+   it closes (before: dropped from the map, freed by the garbage collector's finalizer).
+2. **A merged document is closed when nothing can show it again**: no page of it is in
+   the page list (deleted pages count, they can be restored) and no undo or redo step can
+   bring one back (`ICommand.referencedDocIds()`). The primary document stays open until
+   the session ends. Its page sizes, thumbnails and tiles go with it.
+3. **Thumbnail cache**: least recently used first out, 16 MB (about 290 thumbnails),
+   bitmaps closed when they leave. Before: every thumbnail ever shown was kept.
+4. **Size ceilings** (`src/shared/limits.ts`): 200 MB a file, 400 MB for the files of a
+   session together. Checked on the file's size before its bytes are read.
+5. **Rotation placeholder without copying.** On a rotation the old canvases stay in the
+   page under a CSS transform, below the new canvases, which are transparent until their
+   tiles are drawn; the old ones are freed when every tile of the viewport window is
+   drawn. Before (H2b.1), every old strip was drawn turned onto every new strip.
+   - Measured with `wheel-probe.mjs --rotate 4` (A4, 400 %, DPR 2, 3 runs): 4–6 long
+     tasks of 56–107 ms per 4 turns. With the placeholder switched off: none. Drawing only
+     the part of each old strip that lands on the new strip: no change (58–102 ms), so the
+     cost is per canvas-to-canvas draw, not per pixel. With the CSS placeholder: none.
+   - While the tiles are on their way the page holds the old and the new canvases
+     (at 400 % DPR 2 about twice the 60 MB of one window, under the 256 MB limit).
+6. **Pages centred by layout** (a flex row), not with `left: 50%` + `translateX(-50%)`.
+   With an odd page width the transform is half a pixel; the browser snaps it for upright
+   content (screen = canvas, pixel for pixel, checked) but not for content under a
+   rotation: the placeholder showed resampled (26 % of sampled pixels differed).
+
+### Results (before / after H3)
+
+Before = `ba31ff7` (end of H2b.1). Same machine, headless Chromium.
+
+| Metric | Before | After |
+|---|---|---|
+| MuPDF destroy calls over 20 open/close rounds (unit) | 0 | 20, each document once |
+| Worker WebAssembly heap after 10 rounds of opening a 2,000-page file (6.1 MB), 2 runs | 38.3 MB | 32.7 MB |
+| — the same after round 1 / 2 / 3 / 5 | 22.0 / 31.9 / 31.9 / 38.3 MB | 22.0 / 26.6 / 32.7 / 32.7 MB |
+| Thumbnail cache, 2,000 pages, whole sidebar scrolled (948 thumbnails shown) | 52.6 MB, 948 bitmaps | ≤ 16.0 MB, ≤ 302 bitmaps |
+| Long tasks per 4 turns of a page, 400 % DPR 2 (3 runs) | 4–6 of 56–107 ms | 0 |
+| Long tasks per 4 turns, 400 % DPR 1 | 0 | 0 |
+| A file over 200 MB chosen for opening | read whole, sent to the worker, then refused | refused before reading |
+
+Notes:
+- **Worker heap.** WebAssembly memory only grows, so the figure is the high-water mark.
+  It still rises over the first rounds after H3, because the new file is opened before
+  the session of the old one is closed (two documents for a moment); from round 3 on it
+  stays level. Before H3 it rose again at round 5 and depended on when finalizers ran.
+- **Viewer mount at CPU 6×, 500 pages** (`h2a-probe.mjs --throttle 6`, 3 runs): no long
+  task after the file is chosen (H2b: 50–59 ms in 2 of 3 runs); the longest animation
+  frame is 98–105 ms with 65–73 ms of style and layout (H2b: 264–309 ms with 217–253 ms).
+  The change came with H2b.1 (font stack, SVG icons). What is left, measured by leaving
+  parts out of the layout (`--hide`, traced, 2 runs each): layout 64–73 ms with
+  everything; 34–38 ms without the toolbar; 48–51 ms without the sidebar; under 30 ms
+  without both. So about half is the first text layout of the toolbar (about 20 buttons
+  with Thai and Latin labels) and a quarter the sidebar. At normal CPU that is about
+  11–12 ms (estimated as the 6× figure / 6). No fix: it is under one frame budget at
+  4× and nothing in it is repeated work.
+- **Initial page load at CPU 6×** (before a file is opened): one task of 92–99 ms, of
+  which layout 114–120 ms when traced: the first text layout of the start screen. It is
+  outside the window of `viewer.spec.ts`. Not changed.
+- **Correction to part 3.** Part 3 says `viewer.spec.ts` passes 5/5 at CPU 6× and that
+  there is no long task after load at 6×. Re-measured during H3, on the H2b.1 build and
+  on the H3 build alike: at 6× the first scroll jump has a task of 51–57 ms in most runs
+  (`viewer-scroll-probe.mjs`: 4–5 of 5 runs; the spec fails 4 of 5 runs one at a time),
+  traced as compositor commit 21–25 ms plus 20 ms of `PageView` making the canvases of
+  the pages that scroll in. It sits at the 50 ms line, so the earlier 5/5 was within run
+  to run variation. At 4× (the criterion) the spec passes 5/5 and the probe shows no task
+  in the test window (5 of 5 runs, both builds).
