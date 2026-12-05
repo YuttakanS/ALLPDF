@@ -41,6 +41,10 @@ describe('H0: worker metrics', () => {
     const after = await call<WorkerMetricsSnapshot>('DEBUG_METRICS', {});
     expect(after.tileRenders).toBe(0);
 
+    // H0.1: a render that throws after its timing mark must not leave the mark behind
+    await expect(call('PAGE_RENDER_TILE', { ...tile, pageIndex: 999 })).rejects.toThrow();
+    expect((await call<WorkerMetricsSnapshot>('DEBUG_METRICS', {})).openTimingMarks).toBe(0);
+
     const docsBefore = after.activeDocCount;
     await call('DOC_CLOSE', { docId });
     const closed = await call<WorkerMetricsSnapshot>('DEBUG_METRICS', {});

@@ -2,11 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
   define: {
     // Dev/test instrumentation flag (src/shared/build-flags.d.ts).
-    // Off only for the production build, so counters cost nothing there.
-    __ALLPDF_METRICS__: JSON.stringify(mode !== 'production'),
+    // On only for the dev server and `vite build --mode metrics`; every other
+    // build (production, staging, ...) gets `false`, so the counters are removed.
+    __ALLPDF_METRICS__: JSON.stringify(command === 'serve' || mode === 'metrics'),
   },
   plugins: [
     react(),

@@ -20,7 +20,7 @@ import {
  */
 const MARK = !process.env.H0_UNMARKED;
 
-const toolbarPageCount = (page: Page) => page.locator('form span').last();
+const toolbarPageCount = (page: Page) => page.getByTestId('page-count');
 
 async function openViaInput(page: Page, buffer: ArrayBuffer, name: string) {
   await page.getByTestId('file-input').setInputFiles({

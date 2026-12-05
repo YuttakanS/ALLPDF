@@ -112,6 +112,7 @@ function metricsSnapshot(reset: boolean): WorkerMetricsSnapshot {
     // The DEBUG_METRICS request itself is in flight while the snapshot is taken.
     workerInFlight: Math.max(0, m.workerInFlight - 1),
     workerInFlightPeak: m.workerInFlightPeak,
+    openTimingMarks: metricsStarts?.size ?? 0,
   };
   if (reset && metrics) {
     const inFlight = metrics.workerInFlight;
@@ -457,6 +458,10 @@ export async function processWorkerRequest(
         throw new Error(`Unrecognized action: ${action}`);
     }
   } catch (err: unknown) {
+    if (__ALLPDF_METRICS__) {
+      // A render that throws never reaches metricsElapsed(); drop its start mark
+      metricsStarts?.delete(id);
+    }
     return {
       reply: {
         id,

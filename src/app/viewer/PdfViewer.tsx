@@ -787,7 +787,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
               onChange={(e) => setPageInput(e.target.value)}
               style={{ width: '42px', textAlign: 'center' }}
             />
-            <span> {t('toolbar.of')} {activePages.length}</span>
+            <span data-testid="page-count"> {t('toolbar.of')} {activePages.length}</span>
           </form>
           <span
             data-testid="live-tile-count"

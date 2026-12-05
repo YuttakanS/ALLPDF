@@ -32,10 +32,10 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], baseURL: METRICS_BASE_URL },
     },
     {
-      // Baseline timings: run after the other projects so parallel tests do not skew them
+      // Baseline timings, on demand only: `pnpm test:perf` (one worker, nothing in parallel).
+      // `pnpm test:e2e` selects only the chromium and metrics projects.
       name: 'perf',
       testMatch: PERF_SPECS,
-      dependencies: ['chromium', 'metrics'],
       use: { ...devices['Desktop Chrome'], baseURL: METRICS_BASE_URL },
     },
   ],

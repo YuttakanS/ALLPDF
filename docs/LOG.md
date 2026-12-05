@@ -345,38 +345,36 @@ The failure is intermittent (1 of 4 full runs). Not fixed in H0. Likely cause (n
 | `pnpm test:e2e` ×3 | pass ×3: 20 / 20 (chromium 9, metrics 8 incl. 6 expected failures, perf 3) | 41–42 s |
 
 ### Performance baseline
-Setup: headless Chromium 1.64.1 (Playwright), 1280×720 viewport, DPR 1 unless noted, production React, metrics build. Machine: Intel Core i7-14700KF, 32 GB RAM, Windows 11. Values: median (min–max) of 3 runs of the `perf` project. Targets from PLAN.md section 2.
+*Corrected in H0.1 after review: numbers re-measured with `pnpm test:perf` (one Playwright worker, nothing else running), 5 runs. The first H0 table mixed runs where the DPR 2 test ran in parallel and used medians of a bimodal value.*
+
+Setup: headless Chromium 1.64.1 (Playwright), 1280×720 viewport, DPR 1 unless noted, production React, metrics build. Machine: Intel Core i7-14700KF, 32 GB RAM, Windows 11. Values: median (min–max) of 5 runs. Targets from PLAN.md section 2.
 
 | Metric | 100 pages | 500 pages | Target |
 |---|---|---|---|
 | File size | 1.81 MB | 2.63 MB | — |
-| First tile drawn after file chosen | 175 ms (114–185) | 119 ms (117–125) | — |
-| First page fully drawn (visible part) | 299 ms (114–310) | 119 ms (117–125) | ≤ 2,000 ms |
-| Renders per tile, open (no scroll/zoom) | **8.0** (1.67–8.04), one tile up to 19× | **1.83** (1.67–2.04), up to 8× | ≤ 1.1 |
-| Renders per tile, scroll top→bottom (20 steps, 100 ms apart) | **4.1** (4.01–4.11), 2,396 renders / 585 tiles | **4.15** (4.15–4.21), 2,430 / 585 | ≤ 1.1 |
-| Renders per tile, zoom 100→400% (20 clicks) | **3.7** (3.67–3.99), 2,501 / 676, one tile up to 34× | **3.73** (3.66–4.26), 2,523 / 676 | ≤ 1.1 |
-| Worker queue peak (main-thread pending requests): open / scroll / zoom | 50 / 93 / 137 | 26 / 88 / 141 | — |
-| Queue empty after scroll stops (idle wait − 600 ms quiet window) | ~230 ms | ~230 ms | ≤ 1,000 ms (H2) |
-| Queue empty after zoom stops | ~940 ms | ~960 ms | — |
-| Tile render time in worker, avg / max | 1.0 ms / 17 ms | 1.0 ms / 19 ms | — |
-| Long tasks > 50 ms during scroll | 0 | 0 | 0 |
-| Long tasks > 50 ms during zoom | 0 | 0 | 0 |
-| Long tasks > 50 ms from file chosen to idle (excl. the task below) | 0 | 0 | 0 |
-| Long task containing the file input event | 1 × 89 ms | 1 × 128 ms | (see note) |
+| Open, slow group (5 of 5 runs here): first tile / first page fully drawn | 169 (165–181) / 303 ms (289–323) | 180 (162–194) / 318 ms (287–343) | page ≤ 2,000 ms |
+| Open, slow group: renders per tile (max for one tile) | **8.04** (8.00–8.13), up to 19× | **8.08** (7.96–8.08), up to 19× | ≤ 1.1 |
+| Open, fast group (0 of 5 runs here; seen only in H0 runs with the DPR 2 test running in parallel) | ~114 ms, 1.67 renders per tile | ~115–125 ms, 1.33–2.04 renders per tile | — |
+| Renders per tile, scroll top→bottom (20 steps, 100 ms apart) | **4.08** (4.04–4.16), 2,389 renders / 585 tiles | **4.13** (4.04–4.20), 2,418 / 585 | ≤ 1.1 |
+| Renders per tile, zoom 100→400% (20 clicks) | **3.81** (3.36–4.24), 2,576 / 676, one tile up to 32× (28–38) | **3.88** (3.75–4.14), 2,626 / 676, up to 35× | ≤ 1.1 |
+| Worker queue peak (main-thread pending requests): open / scroll / zoom | 50 / 90 / 133 | 50 / 99 / 138 | — |
+| Queue empty after scroll stops (idle wait − 600 ms quiet window) | 243 ms (226–416) | 228 ms (212–446) | ≤ 1,000 ms (H2) |
+| Queue empty after zoom stops | 989 ms (730–1,023) | 1,095 ms (724–1,177) | — |
+| Tile render time in worker, avg / max | 1.0 ms / 18.4 ms | 1.0 ms / 18.3 ms | — |
+| Long tasks > 50 ms: open / scroll / zoom | **open 1 × 89 ms (88–90), not met** / 0 / 0 | **open 1 × 129 ms (125–134), not met** / 0 / 0 | 0 |
 | Page canvas backing store at 400%, DPR 1 | 31.0 MB (1 canvas) | 31.0 MB (1 canvas) | ≤ 256 MB |
 | All canvases at 400%, DPR 1 | 31.4 MB | 31.4 MB | — |
-| Tile cache entries at 400% (≤ 256 KB each) | 287 | 292 | ≤ 128 MB |
-| JS heap at end | 12.7 MB | 15.2 MB | — |
+| Tile cache at 400% | not measured in bytes (265 entries, toolbar counter) | not measured in bytes (256 entries) | ≤ 128 MB |
+| JS heap at end | 12.7 MB | 16.1 MB | — |
 
-DPR 2, 100 pages, zoom to 400%: page canvas backing store **124.1 MB** for one page canvas; renders per tile 3.29 (2.81–3.31), 8,475 renders / 2,573 tiles, one tile up to 61×; queue peak 885; queue empty after ~6.0 s; 0 long tasks; first page fully drawn 1,251 ms (424–1,275).
+DPR 2, 100 pages, zoom to 400% (5 runs): page canvas backing store **124.1 MB** for one page canvas; renders per tile 3.00 (2.64–3.33), 7,726 renders / 2,573 tiles, one tile up to 61× (47–71); queue peak 892; queue empty after 5.5 s (4.8–6.2); 0 long tasks during zoom; first page fully drawn 1,190 ms (577–1,256).
 
 Notes on the numbers:
-- Open time is bimodal in both sizes across all 13 runs per size: either ~115–125 ms with ~1.3–2 renders per tile, or ~290–345 ms with ~7–8 renders per tile. Likely cause (not proven): in the fast mode several tiles finish within one React batch, so fewer re-request rounds happen. The 500-page medians above landed in the fast mode; earlier runs of the same file gave 287–329 ms.
+- Open is bimodal. Run alone (`pnpm test:perf`), all 10 open measurements (5 runs × 2 sizes) fell in the slow group. The fast group appeared only in H0 runs where the DPR 2 test ran in a second worker at the same time. File size has no effect: 100 and 500 pages give the same numbers. Why the fast group is faster is not proven; likely several tiles finish within one React batch, so fewer re-request rounds happen.
+- The open long task contains the file `<input>` change event and grows with file size (89 ms for 1.8 MB, 129 ms for 2.6 MB). Part of it is probably Playwright's `setInputFiles` building the file inside the page, but this is not proven, so it counts against the target: **not met**.
 - "Renders per tile" = worker tile renders ÷ distinct tile keys in that phase. It covers every tile the viewer requested (visible area ± 1 viewport buffer).
-- The long task containing the file input event scales with file size (89 ms for 1.8 MB, 128 ms for 2.6 MB). Playwright's `setInputFiles` decodes the file inside the page, so this is mostly test-harness cost. Not attributed to the app.
 - Synthetic pages are light (1 ms per tile). Real scanned or vector-heavy PDFs will render much slower per tile, so the 4–8× duplicate renders will cost proportionally more there.
 - Canvas memory was taken only at 400% after zooming from the top (one page canvas mounted). Peak canvas memory at other zoom levels and scroll positions was not measured.
-- The tile cache byte count is not exposed; the entry count comes from the toolbar counter.
 
 ### Suspected bugs a–f (`tests/e2e/h0-bugs.metrics.spec.ts`)
 Every test fails at its final assertion when run unmarked (`H0_UNMARKED=1`); setup steps pass.
@@ -398,3 +396,30 @@ The task that fixes each bug removes its `test.fail()` marker (H1: a, b, f; H2: 
 ### Open Questions
 - The pre-existing `viewer.spec.ts` long-task assertion is intermittent (1 of 4 runs before H0, 0 of 3 after). Fix belongs with H5 (move the demo PDF off the main thread) or the test should stop counting app-load long tasks.
 - `App.tsx` lazily imports `tests/helpers/synthetic-pdf.ts` for the demo button, so the new content-mode generator also lands in the lazy `synthetic-pdf` production chunk (88,186 → 91,986 B, loaded only by the demo button). H5 moves this file to dev-only.
+
+## Phase 1H / H0.1: Review follow-ups for H0 (`branch: phase-1h`)
+
+Review of H0 (round 1): pass with conditions, no Critical. All 7 follow-ups from PLAN.md §3 H0.1:
+
+| # | Follow-up | Done |
+|---|---|---|
+| 1 | Baseline table: open row shows both groups with their renders per tile, no overall median | Yes. Re-measured 5 runs with `pnpm test:perf`; all 10 open measurements were in the slow group (~290–345 ms, ~8 renders per tile). The fast group appeared only in H0 runs with a parallel test; shown in its own row |
+| 2 | Long-task row includes the open task (89 / 129 ms) and says "not met" | Yes |
+| 3 | Tile cache row: "not measured in bytes" | Yes |
+| 4 | `vite.config.ts`: counters only for `command === 'serve' \|\| mode === 'metrics'` | Yes. `pnpm build --mode staging` output has 0 metrics markers; production `pdf.worker` chunk still 6,094 B |
+| 5 | `data-testid` for the toolbar page count, used instead of `form span` `.last()` | Yes: `data-testid="page-count"` on the existing span (text unchanged); `h0-bugs.metrics.spec.ts` uses it. The older specs (`export-save`, `merge-split`, `page-operations`) still use `form span` and were not changed |
+| 6 | `metricsStarts` cleared when a render throws | Yes: deleted in the request `catch`. New snapshot field `openTimingMarks`; `worker-metrics.test.ts` renders page 999 (throws) and expects 0 marks |
+| 7 | `perf` project not in `pnpm test:e2e`; new script `test:perf` | Yes: `test:e2e` = `playwright test --project=chromium --project=metrics`; `test:perf` = `playwright test --project=perf --workers=1`; the `perf` project no longer depends on the other projects |
+
+Corrected table: see "Phase 1H / H0 → Performance baseline" above (replaced in place).
+
+Finding while re-measuring: with one worker, open time is no longer bimodal on this machine. The fast group in H0 was linked to a second test running at the same time, which changes timing. H2 should still remove the cause (duplicate renders), not rely on this.
+
+### Test Verification Results
+- `pnpm check`: pass, 11 files / 47 tests.
+- `pnpm build` and `pnpm build --mode staging`: pass; staging output has no metrics markers.
+- `pnpm test:e2e`: 17 passed (chromium 9, metrics 8 incl. 6 expected failures). `perf` no longer runs here.
+- `pnpm test:perf` ×5: 3 passed each time.
+
+### Dependencies Added
+- None.

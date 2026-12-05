@@ -137,6 +137,8 @@ export interface WorkerMetricsSnapshot {
   /** Requests received by the worker and not yet answered, now and peak. */
   workerInFlight: number;
   workerInFlightPeak: number;
+  /** Render timing marks not yet consumed (should return to 0 when idle, also after errors). */
+  openTimingMarks: number;
 }
 
 export interface ClientMetricsSnapshot extends WorkerMetricsSnapshot {
