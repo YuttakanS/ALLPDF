@@ -353,3 +353,66 @@ Notes:
   size and the page is drawn right.
 - **Bundle (production).** `index` 314.21 → 317.98 kB (97.61 → 98.99 kB gzip);
   `pdf.worker` 6.12 → 10.07 kB. No metrics markers in the production or staging build.
+
+## Part 3 — review follow-ups (H2b.1)
+
+### Decisions
+1. **Viewer mount without long tasks (CI failure at `3c48a05`).** Two causes, both traced
+   at CPU 4× (`tests/perf/viewer-scroll-probe.mjs --trace`, shared `trace-analysis.mjs`):
+   - Layout font fallback when the viewer mounts: `FontCache::FallbackFontForCharacter`
+     for emoji and symbols in the toolbar and the system font stack without Thai fonts.
+     Fix: one font stack in `index.html` (Thai system fonts named) and stroke SVG icons
+     (`src/app/viewer/icons.tsx`) instead of emoji. Traced layout 126 → 38 ms at 4×.
+   - The synthetic test PDF (`?synthetic=`) was built on the main thread (65–80 ms at 4×).
+     It is now built in a module worker (`src/workers/synthetic.worker.ts`).
+2. **No tile request before the page size is known (S1).** `PageLayout.sizeKnown`;
+   `PageView` waits for it. If the size request fails, every page of the document gets the
+   default size (612×792) so the pages still draw.
+3. **Page canvas as row strips (S4).** Each page has canvases of 2 tile rows (512 device
+   px) for the window rows ± 2; strips that leave the range are freed, new ones are drawn
+   from the tile cache. No pixel is copied between canvases. A rotation keeps the old
+   strips as placeholder until the new tiles come.
+4. **Horizontal scroll and zoom anchor (S5).** The page list is at least as wide as the
+   widest page + 16 px on each side; pages are centred in it. A zoom keeps the point at
+   the top of the view at the same place of its page and the horizontal centre at the
+   same fraction of the width.
+5. **Turned-image check (S3).** The plan asked for a per-block limit (mean difference
+   ≤ 3 per 256×256 block). A correctly drawn landscape page turned 90° reached 10.3 in the
+   block that holds the raster image (MuPDF samples images depending on the tile origin,
+   so the turned picture is not the 0° picture turned). Instead, the screen is compared
+   pixel for pixel with a reference built from MuPDF tiles of the turned page in Node
+   (`tests/helpers/reference-tiles.ts`); the block mean is printed as information only.
+   The unit test shows that one misplaced tile passes the whole-image limits and is caught
+   by the exact comparison. **Deviation from the plan; Reviewer decides.**
+
+### Results (before / after H2b.1)
+
+Same machine as part 2, headless Chromium, 3 runs per value (min–max or per run).
+Before = `3c48a05` (H2b) unless said otherwise.
+
+| Metric | Before | After |
+|---|---|---|
+| `viewer.spec.ts` at CPU 4× / 6× | fails (long task after load) | 5/5 and 5/5 pass |
+| Long tasks after load, 100 pages, CPU 4× | 67–79 ms (`a8822ea` 64–79) | none |
+| Long tasks after load, 100 pages, CPU 6× | 104–113 ms (`a8822ea` 102–113) | none |
+| Renders per tile at open, Letter | 1.00 | 1.00 |
+| Renders per tile at open, A4 / A4 landscape / A5 (100 and 500 pages, DPR 1 and 2) | 1.08–1.44 / 1.06–1.33 / 1.10–1.43 | 1.00 / 1.00 / 1.00 |
+| First page complete | — | same within noise |
+| Picture right after opening (A4, A4L, A5, mixed with `/Rotate`), exact vs MuPDF | `a8822ea`: 8 of 8 fail (24,811–118,951 px differ) | 8 of 8 equal |
+| Wheel at 400 % DPR 2, 60 down / 60 up: long tasks per direction | 10–11 / 7–8 (`a8822ea` 2–3 / 1) | 0 / 0 |
+| Same, DPR 1 and 100 / 250 / 300 % at DPR 2 | — | 0 / 0 |
+| Same at CPU 4×: longest task | 476–587 ms (`a8822ea` 433–458) | 146–164 ms |
+| Canvas backing store at 400 % DPR 2, top / page border | 57.4 / 89.6 MB | 57.4 / 99.2 MB (limit 256) |
+| Canvases per page | 1 | 1 per 2 tile rows in the window (largest 9.6 MB) |
+| Widest page at 400 %: left part out of reach | 940 px (200 %: 119 px) | 0 |
+| Page after zoom 200 → 250 % from page 4 | page 3 | page 4 |
+
+Notes:
+- **Remaining load task.** At CPU 6× a task of 86–97 ms remains during the initial page
+  load (before `page.goto` returns, outside the test window). It goes with the viewer-mount
+  work in H3.
+- **Wheel at CPU 4×.** 69–77 long tasks per direction remain (each wheel step is a full
+  frame of style, layout and paint at 4×); the longest task fell from about 0.5 s to
+  0.15 s.
+- **Backing store** at a page border is a little higher (99.2 vs 89.6 MB) because strips
+  cover 2 pad rows above and below the window; still far under 256 MB.

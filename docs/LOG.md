@@ -851,3 +851,66 @@ Commits:
 
 ### Dependencies Added
 - None.
+
+## Phase 1H / H2b.1: Follow-ups from the H2b review and the CI failure at `3c48a05` (`branch: phase-1h`)
+
+Commits:
+| Commit | Content |
+|---|---|
+| `cb42c8d` | PLAN: H2b.1 tasks and the page-size rule for tests |
+| `17ecbbf` | (0) CI: long task when the viewer comes up — font stack, SVG icons, synthetic PDF in a worker |
+| `30caee5` | (1, S1) no tile request before the page size is known |
+| `4ae47c1` | (2, S2) picture of non-Letter pages right after opening equals MuPDF tiles |
+| `ab21baf` | (3, S3) turned pages at 400 % equal MuPDF tiles pixel for pixel |
+| `9356407` | (4, S4) page canvas as row strips |
+| `f0d984b` | (5, S5) wide pages scroll to both edges; zoom keeps the page in view |
+| `f136949` | (6) nits: worker queue survives a reply it cannot post; `DOC_PAGE_SIZE` removed; end-of-file newlines |
+| (this commit) | ADR-002 part 3, LOG, PLAN status |
+
+### Criteria
+| Criterion | Result | Evidence |
+|---|---|---|
+| CI on `origin/phase-1h` passes | Pending | Checked after Headcode pushes |
+| `viewer.spec.ts` at CPU 4×, 5 runs in a row | Pass: 5/5 (also 5/5 at 6×) | `ALLPDF_CPU_THROTTLE=4 … --repeat-each 5`; long tasks after load before/after in ADR-002 part 3 |
+| Failure message lists every long task | Pass | `viewer.spec.ts`: `{startMs, durationMs}` per task |
+| Renders per tile ≤ 1.1 (Letter, A4, A4L, A5; 100 and 500 pages; DPR 1 and 2) | Pass: 1.00 everywhere | `page-size-probe.mjs`; e2e `page-sizes.metrics.spec.ts` (A4, A4L) fails on `3c48a05` (1.22 / 1.17 at DPR 1) |
+| Picture e2e fails on `a8822ea`, passes on HEAD | Pass | 8 of 8 fail on `a8822ea` (24,811–118,951 px differ), 0 px differ on HEAD |
+| Turned pages: per-block limit ≤ 3 and a test that catches one misplaced tile | **Deviation** | Exact comparison with MuPDF reference instead (block mean of a correct page reaches 10.3); unit test `image-diff.test.ts` shows the misplaced tile is caught. See ADR-002 part 3 |
+| Pictures still right after the canvas change (rotate, scroll, zoom, resize) | Pass | `rotation.metrics.spec.ts` (exact at 0/90/180/270), `canvas-window.metrics.spec.ts`, `page-sizes.metrics.spec.ts`, full e2e |
+| Wheel at 400 % DPR 2, 60 down / 60 up, 3 runs: no long task > 50 ms | Pass: 0 / 0 | `wheel-probe.mjs`; also 0 at DPR 1 and at 100/250/300 % DPR 2 |
+| Backing store at 400 % DPR 2 ≤ 256 MB, no white bands | Pass: 57.4 / 99.2 MB | `canvas-window.metrics.spec.ts` |
+| Horizontal scroll to both edges at 200 % and 400 %, narrow pages centred, no vertical jump on zoom | Pass | `horizontal-scroll.spec.ts` (fails on the old code: left edge 119 / 940 px out of reach, page 3 after zoom) |
+| Unit: a `postMessage` that throws does not hold up the next request | Pass | `worker-answer.test.ts` (fails without the fix: "queue stopped") |
+
+### Files
+- New: `src/app/viewer/icons.tsx`, `src/workers/synthetic.worker.ts`, `tests/e2e/page-sizes.metrics.spec.ts`, `tests/e2e/horizontal-scroll.spec.ts`, `tests/helpers/tile-checks.ts`, `tests/helpers/reference-tiles.ts`, `tests/helpers/image-diff.ts`, `tests/unit/image-diff.test.ts`, `tests/unit/worker-answer.test.ts`, `tests/perf/trace-analysis.mjs`, `tests/perf/viewer-scroll-probe.mjs`, `tests/perf/page-size-probe.mjs`, `tests/perf/wheel-probe.mjs`.
+- Changed, in the PLAN list: `selectors.ts`, `session-store.ts`, `PageView.tsx`, `ViewerViewport.tsx`, `pdf.worker.ts`, `protocol.ts`, `PdfDocument.ts`, `rotation.metrics.spec.ts`, `tests/helpers/*`, `tests/perf/*`, ADR-002.
+- Changed, outside the PLAN list:
+  - `index.html` (one font stack), `App.tsx`, `Toolbar.tsx`, `ThumbnailSidebar.tsx`, `HelpDialog.tsx`, `SplitDialog.tsx`, `ToastContainer.tsx`, `PdfViewer.tsx`: SVG icons instead of emoji, no inline font family (cause 1 of the CI long task).
+  - `th.ts`, `en.ts`: emoji prefixes removed from 3 strings (the icon is drawn by the component).
+  - `worker-client.ts`: `pageSize()` removed. `docs/CONTRACTS/worker-protocol.contract.md`: `DOC_PAGE_SIZES` instead of `DOC_PAGE_SIZE`.
+
+### Existing tests changed
+- `viewer.spec.ts`, `page-sizes.metrics.spec.ts`, `canvas-window.metrics.spec.ts`: a page can have several canvases now; locators take `.first()`, canvas top is the top of the first strip. Assertions unchanged. `viewer.spec.ts` also got the optional CPU throttle and the long-task list in its message.
+- `rotation.metrics.spec.ts`: the whole-image limits stay; the exact comparison is added.
+- `h0-bugs.metrics.spec.ts`: helpers moved to `tile-checks.ts`; the two `DOC_PAGE_SIZE` absence checks removed (the action no longer exists).
+- `engine-facade.test.ts`, `export-roundtrip.test.ts`, `worker-destroy.test.ts`, `page-sizes.test.ts`: `pageSizes()` / `DOC_PAGE_SIZES` instead of the removed one-page call; `worker-destroy` expects 9 loaded pages (3 measured instead of 1).
+
+### Fragile on a slower machine (CI)
+- `horizontal-scroll.spec.ts` waits for the smooth scroll to stop (scrollTop unchanged for 5 frames) before it measures.
+- The exact picture tests depend on the browser drawing an `ImageBitmap` 1:1 into the canvas; another GPU path that filters would fail them (not seen here, DPR 1 and 2).
+
+### Deviations
+- S3: exact reference comparison instead of the per-block limit (ADR-002 part 3). Reviewer decides.
+- Wheel at CPU 4× still has long tasks (69–77 per direction, longest 146–164 ms, before 476–587 ms); the plan's criterion is at normal CPU.
+
+### Bundle (production)
+- `index` 320.64 kB (100.15 kB gzip), was 317.98 kB (98.99 kB gzip).
+- `pdf.worker` 9.74 kB, was 10.07 kB. New `synthetic.worker` 0.24 kB; the synthetic PDF builder (92 kB) is still a lazy chunk of the production build, loaded only with `?synthetic=` (moved out of production in H5).
+
+### Not checked
+- Real devices, touch scrolling, other browsers; Linux/CI until the push.
+- Zoom anchoring with pinch zoom (there is none yet) and with fit-width/fit-page on a page wider than the view.
+
+### Dependencies Added
+- None.
