@@ -1,53 +1,55 @@
 # PDF Engine Contract (`src/engine`)
 
-## Overview
+`PdfDocument` (`src/engine/PdfDocument.ts`) is the main-thread handle of one document
+open in the PDF worker. Parsing, measuring, rendering and export run in the worker;
+the handle only sends requests (`docs/CONTRACTS/worker-protocol.contract.md`).
+`tests/unit/contracts.test.ts` fails when the lists below differ from the code.
 
-The `PdfDocument` class provides the main-thread facade for interacting with PDF documents.
-All heavy operations (parsing, layout, tile rendering, export) execute in dedicated Web Workers.
-Buffers crossing thread boundaries MUST use Transferable semantics (`ArrayBuffer`, `ImageBitmap`) to maintain zero-copy data transfer.
+## `PdfDocument`
 
-## Interface
+Members: `docId`, `pageCount`, `isClosed`, `client`, `open()`, `pageSizes()`, `renderTile()`, `renderThumbnail()`, `exportPages()`, `close()`
 
-```typescript
-export interface PageSize {
-  /** Width in points (1/72 inch), taking rotation and CropBox into account */
-  width: number;
-  /** Height in points (1/72 inch), taking rotation and CropBox into account */
-  height: number;
-  /** Effective page rotation (0, 90, 180, 270) */
-  rotate: number;
-}
+- `PdfDocument.open(buffer, options?)` opens a PDF. `buffer` is transferred to the
+  worker (its `byteLength` is 0 afterwards).
+- `OpenPdfOptions` { `password?`, `maxBytes?`, `transport?`, `client?`, `isolated?` }
+  - `client`: the worker to open the document in. Documents that are merged or
+    exported together must share one. Default: the app's single shared worker.
+  - `transport` / `isolated`: a worker of its own for this document; it is terminated
+    when the document is closed or fails to open.
+- `pageSizes()` returns every page size in one request.
+  - `PageSize` { `width`, `height`, `rotate` }
+  - Points, of the CropBox, with the page's own `/Rotate` applied.
+- `renderTile(payload)` and `renderThumbnail(pageIndex, maxDim?)` return a bitmap
+  (transferred).
+- `exportPages(pages)` builds one PDF from pages of any documents open in the same
+  worker.
+- `close()` frees the document in the worker at once. It is safe to call twice. Every
+  other method throws once the document is closed.
 
-export interface TileRenderRequest {
-  pageIndex: number;
-  /** Tile bounding box on canvas [x, y, width, height] in CSS pixels */
-  bounds: { x: number; y: number; width: number; height: number };
-  /** Target tile pixel size (e.g., 256x256 or 512x512) */
-  tileSize: number;
-  /** Scale factor (zoom * devicePixelRatio) */
-  scale: number;
-  /** Cancellation / generation token */
-  generation: number;
-}
+## Errors
 
-export interface IPdfDocument {
-  readonly pageCount: number;
-  pageSize(pageIndex: number): Promise<PageSize>;
-  renderTile(request: TileRenderRequest): Promise<ImageBitmap>;
-  close(): Promise<void>;
-}
-```
+A failed request rejects with a `PdfEngineError` subclass (`src/shared/errors.ts`)
+whose `code` is one of:
 
-## Typed Errors
+Error codes: `EncryptedNeedsPassword`, `WrongPassword`, `CorruptFile`, `TooLarge`, `Unsupported`, `InternalError`
 
-All failures originating from worker or engine boundaries must be mapped to distinct typed error classes:
+- `EncryptedNeedsPassword`: the PDF is protected and no password was given.
+- `WrongPassword`: the password was not accepted.
+- `CorruptFile`: the file cannot be parsed as a PDF.
+- `TooLarge`: the file is over the ceiling (200 MB a file; the app also keeps the files
+  of a session under 400 MB, `src/shared/limits.ts`).
+- `Unsupported`: a feature the engine does not handle.
+- `InternalError`: anything else. Also the code of `StaleRequestError`, the rejection of
+  a request that was dropped on purpose (a newer render generation, a closed document);
+  callers ignore it and it is never shown.
 
-1. `EncryptedNeedsPassword`: Thrown when a PDF is encrypted and requires a password to open.
-2. `WrongPassword`: Thrown when the supplied password fails authentication.
-3. `CorruptFile`: Thrown when the PDF header, xref table, or stream is unrecoverably damaged.
-4. `TooLarge`: Thrown when document size exceeds the configured memory ceiling (default 200 MB).
-5. `Unsupported`: Thrown when PDF features/compression schemes are unsupported by the engine.
+User-facing text for each code comes from i18n (`src/app/errors/error-messages.ts`);
+the engine's own message is never shown.
 
-## Memory Management
+## Memory
 
-- Calling `close()` must immediately instruct the backing worker to release document handles, drop internal MuPDF caches, and terminate or reset the worker context.
+- A document holds memory in the worker until `close()`. The app closes every document
+  of a session when the session ends, and a merged document as soon as nothing can show
+  it again (`src/app/state/session-store.ts`).
+- Bitmaps returned by `renderTile` and `renderThumbnail` belong to the caller, which
+  must `close()` them.

@@ -1,6 +1,9 @@
-# Architecture & API Contracts (`docs/CONTRACTS/`)
+# Contracts (`docs/CONTRACTS/`)
 
-Defines schemas, message signatures, and serialization boundaries between:
-- Main thread UI/Engine and Web Workers
-- Storage / Caching layers (Cache API, IndexedDB)
-- External WASM modules (MuPDF, HarfBuzz, OCR runtimes)
+What the parts of the app promise each other:
+
+- `worker-protocol.contract.md`: the messages between the main thread and the PDF worker.
+- `engine.contract.md`: `PdfDocument`, the main-thread handle of a document.
+
+The type lists in both files are checked against the source by
+`tests/unit/contracts.test.ts`.
