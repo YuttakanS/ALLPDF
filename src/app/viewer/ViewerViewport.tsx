@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { countRender } from '../state/render-counters';
 import { selectPageLayouts, selectTotalHeight } from '../state/selectors';
 import { useSessionSelector, useSessionStore } from '../state/session-store';
@@ -22,10 +22,16 @@ export const ViewerViewport = memo(function ViewerViewport() {
   const viewportHeight = useSessionSelector((s) => s.viewportHeight);
   const pageLayouts = useSessionSelector(selectPageLayouts);
   const totalHeight = useSessionSelector(selectTotalHeight);
-  // Kept as before H1a: every finished tile re-renders the page list and, through the
-  // new onTileRendered arrow below, re-runs the PageView tile effect. This is bug c
-  // (duplicate tile renders); H2 replaces it with a tile request manager.
-  useSessionSelector((s) => s.tileRenderCount);
+  // Kept as before H1a: finished tiles re-render the page list and, through the new
+  // onTileRendered arrow below, re-run the PageView tile effect. This is bug c
+  // (duplicate tile renders); H2 replaces it with a tile request manager. A local
+  // React state keeps the old batching (several tiles finishing together cause one
+  // re-render); a store subscription would re-render synchronously once per tile.
+  const [, setTileTick] = useState(0);
+  const onTileRendered = () => {
+    store.incrementTileRenderCount();
+    setTileTick((n) => n + 1);
+  };
 
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
 
@@ -130,7 +136,7 @@ export const ViewerViewport = memo(function ViewerViewport() {
               viewportTop={bufferTop}
               viewportBottom={bufferBottom}
               pageTop={layout.top}
-              onTileRendered={() => store.incrementTileRenderCount()}
+              onTileRendered={onTileRendered}
             />
           </div>
         ))}

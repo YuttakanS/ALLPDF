@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import { countRender } from '../state/render-counters';
 import {
@@ -22,10 +22,22 @@ const groupStyle: React.CSSProperties = {
   paddingLeft: '6px',
 };
 
-/** Live tile counter: its own component so tile renders do not re-render the toolbar. */
+/**
+ * Live tile counter: its own component so tile renders do not re-render the toolbar.
+ * It mirrors the count into React state instead of useSyncExternalStore: a store
+ * subscription renders synchronously once per finished tile, and that synchronous
+ * render also flushed the page list's pending re-render, so every tile re-ran the
+ * PageView tile effect (bug c got worse: 8.8 instead of 2.8 renders per tile at
+ * 400% zoom, DPR 2).
+ */
 const TileCounter: React.FC = () => {
   const { t } = useI18n();
-  const tileRenderCount = useSessionSelector((s) => s.tileRenderCount);
+  const store = useSessionStore();
+  const [tileRenderCount, setTileRenderCount] = useState(() => store.getState().tileRenderCount);
+  useEffect(() => {
+    setTileRenderCount(store.getState().tileRenderCount);
+    return store.subscribe(() => setTileRenderCount(store.getState().tileRenderCount));
+  }, [store]);
   const session = useSessionSelector((s) => s.session);
   return (
     <span data-testid="live-tile-count" style={{ fontSize: '0.8rem', color: '#666', marginLeft: '12px' }}>
