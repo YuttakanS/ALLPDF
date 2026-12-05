@@ -35,7 +35,6 @@ const docB = () => createSyntheticPdf({ pageCount: 5, content: true, label: 'DOC
 
 test.describe('H0 bug confirmation (expected failures)', () => {
   test('a) opening a second file with Open shows the new file [H1]', async ({ page }) => {
-    test.fail(MARK, 'H0 confirmed bug a: PdfViewer keeps the first document (App.tsx:160, PdfViewer.tsx:79)');
     await page.goto('/');
     await openViaInput(page, docA(), 'a.pdf');
     await expect(toolbarPageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
@@ -163,7 +162,6 @@ test.describe('H0 bug confirmation (expected failures)', () => {
   });
 
   test('f) opening a new file closes the previous document in the worker [H1/H3]', async ({ page }) => {
-    test.fail(MARK, 'H0 confirmed bug f: no DOC_CLOSE when a new file replaces the old one');
     await page.goto('/');
     await openViaInput(page, docA(), 'f1.pdf');
     await expect(toolbarPageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
