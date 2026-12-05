@@ -21,6 +21,22 @@ export type OpenerState =
 
 const IDLE: OpenerState = { status: 'idle' };
 
+/** True for files that look like PDFs by MIME type or extension. */
+export function isPdfFile(file: Pick<File, 'name' | 'type'>): boolean {
+  return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+}
+
+/**
+ * Phase 1H / H1b: which dropped file to open. One file opens at a time: the first
+ * PDF in drop order; every other file (PDF or not) is reported back as ignored.
+ */
+export function choosePdfToOpen<F extends Pick<File, 'name' | 'type'>>(
+  files: readonly F[]
+): { pdf: F | null; ignored: F[] } {
+  const pdf = files.find(isPdfFile) ?? null;
+  return { pdf, ignored: files.filter((f) => f !== pdf) };
+}
+
 export class DocumentOpener {
   private state: OpenerState = IDLE;
   private ticket = 0;

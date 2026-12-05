@@ -88,4 +88,13 @@ export const en: Record<TranslationKey, string> = {
   'error.TooLarge': 'The file is too large ({size} MB). The maximum is {max} MB.',
   'error.Unsupported': 'This file uses features that are not supported yet.',
   'error.InternalError': 'Something went wrong. Please try again.',
+
+  // Start screen and opening files (Phase 1H / H1b)
+  'dropzone.label': 'PDF drop area',
+  'dropzone.title': 'Drag and drop a PDF file here, or click Open above',
+  'dropzone.release': 'Release to open the file',
+  'dropzone.choose': 'Choose a PDF file',
+  'open.notPdf': 'The dropped file is not a PDF, so it was not opened.',
+  'open.extraFilesIgnored': 'Opened only "{name}". {count} other file(s) were not opened (one file at a time).',
+  'open.dismiss': 'Dismiss',
 };

@@ -86,6 +86,15 @@ export const th = {
   'error.TooLarge': 'ไฟล์ใหญ่เกินไป ({size} MB) ขนาดสูงสุดคือ {max} MB',
   'error.Unsupported': 'ไฟล์นี้ใช้รูปแบบที่ยังไม่รองรับ',
   'error.InternalError': 'เกิดข้อผิดพลาดที่ไม่คาดคิด ลองใหม่อีกครั้ง',
+
+  // Start screen and opening files (Phase 1H / H1b)
+  'dropzone.label': 'พื้นที่วางไฟล์ PDF',
+  'dropzone.title': 'ลากไฟล์ PDF มาวางที่นี่ หรือกดปุ่มเปิดไฟล์ด้านบน',
+  'dropzone.release': 'ปล่อยเพื่อเปิดไฟล์',
+  'dropzone.choose': 'เลือกไฟล์ PDF',
+  'open.notPdf': 'ไฟล์ที่วางไม่ใช่ PDF จึงไม่ได้เปิด',
+  'open.extraFilesIgnored': 'เปิดเฉพาะ "{name}" อีก {count} ไฟล์ไม่ได้เปิด (เปิดได้ครั้งละหนึ่งไฟล์)',
+  'open.dismiss': 'ปิดข้อความ',
 };
 
 export type TranslationKey = keyof typeof th;

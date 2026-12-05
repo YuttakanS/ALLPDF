@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from './errors/error-messages';
 import { I18nProvider, useI18n } from './i18n';
-import { DocumentOpener, type OpenerState } from './state/document-opener';
+import { DocumentOpener, choosePdfToOpen, type OpenerState } from './state/document-opener';
 import { SessionStore, SessionStoreContext } from './state/session-store';
 import { PdfViewer } from './viewer';
+import { DropZone } from './viewer/DropZone';
 
 export const AppContent: React.FC = () => {
   const { t } = useI18n();
@@ -27,7 +28,26 @@ export const AppContent: React.FC = () => {
   }, [opener]);
   const isLoading = openState.status === 'loading';
   const errorMsg = openState.status === 'error' ? errorMessage(openState.error, t) : null;
+  // Note about dropped files that were not opened (not a PDF, or more than one file)
+  const [notice, setNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
 
+  // Dropping a file anywhere the app does not handle it must not make the browser
+  // open the file in place of the app. Drop targets (start screen, viewer) call
+  // preventDefault first; this window listener blocks the default for the rest.
+  useEffect(() => {
+    const blockFileDrop = (e: DragEvent) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      if (e.type === 'dragover') e.dataTransfer.dropEffect = 'none';
+    };
+    window.addEventListener('dragover', blockFileDrop);
+    window.addEventListener('drop', blockFileDrop);
+    return () => {
+      window.removeEventListener('dragover', blockFileDrop);
+      window.removeEventListener('drop', blockFileDrop);
+    };
+  }, []);
 
   // Every opened file starts a new session: the store ends the old one (page model,
   // selection, undo history, tile and thumbnail caches) and closes all of its
@@ -58,11 +78,33 @@ export const AppContent: React.FC = () => {
     }
   }, [loadSynthetic]);
 
+  const openFile = useCallback(
+    (file: File) => opener.open({ name: file.name, read: () => file.arrayBuffer() }),
+    [opener]
+  );
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    void opener.open({ name: file.name, read: () => file.arrayBuffer() });
+    setNotice(null);
+    void openFile(file);
   };
+
+  // Several files dropped at once: open the first PDF and say which were not opened
+  const handleDroppedFiles = (files: File[]) => {
+    const { pdf, ignored } = choosePdfToOpen(files);
+    if (!pdf) {
+      setNotice({ kind: 'error', text: t('open.notPdf') });
+      return;
+    }
+    setNotice(
+      ignored.length > 0
+        ? { kind: 'info', text: t('open.extraFilesIgnored', { name: pdf.name, count: ignored.length }) }
+        : null
+    );
+    void openFile(pdf);
+  };
+
   return (
     <div
       style={{
@@ -150,6 +192,31 @@ export const AppContent: React.FC = () => {
         </div>
       )}
 
+      {notice && (
+        <div
+          data-testid="open-notice"
+          role={notice.kind === 'error' ? 'alert' : 'status'}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '8px 20px',
+            backgroundColor: notice.kind === 'error' ? '#fce8e6' : '#e8f0fe',
+            color: notice.kind === 'error' ? '#a50e0e' : '#174ea6',
+            fontWeight: 500,
+          }}
+        >
+          <span>{notice.text}</span>
+          <button
+            onClick={() => setNotice(null)}
+            aria-label={t('open.dismiss')}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {isLoading && (
         <div
           data-testid="loading-indicator"
@@ -163,32 +230,15 @@ export const AppContent: React.FC = () => {
         </div>
       )}
 
-      <main style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-        {session ? (
+      {session ? (
+        <main style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
           <SessionStoreContext.Provider value={store}>
             <PdfViewer key={session.id} sessionId={session.id} />
           </SessionStoreContext.Provider>
-        ) : (
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: '100%',
-              color: '#666',
-            }}
-          >
-            <p style={{ fontSize: '1.2rem', marginBottom: '8px' }}>
-              ลากไฟล์ PDF มาวางที่นี่ หรือกดปุ่มเปิดไฟล์ด้านบน
-            </p>
-            <p style={{ fontSize: '0.9rem', color: '#888' }}>
-              Drag and drop a PDF file here, or click Open above
-            </p>
-          </div>
-        )}
-      </main>
-    </div>
+        </main>
+      ) : (
+        <DropZone onFiles={handleDroppedFiles} fileInputId="pdf-upload-input" />
+      )}    </div>
   );
 };
 
