@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
+      - name: Check Formatting (prettier)
+        run: pnpm format:check
+
       - name: Run Linter
         run: pnpm lint
 
