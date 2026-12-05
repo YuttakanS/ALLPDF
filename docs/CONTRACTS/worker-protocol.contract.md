@@ -46,7 +46,7 @@ One request for all pages. Sizes are in points, of the CropBox, with the page's 
 - `DocCloseResult` { `docId`, `closed` }
 
 Frees the document at once (`destroy()`) and drops its queued requests. `closed` is
-false when the id was not open.
+always true, also for an id that was not open (closing twice is not an error).
 
 ### `PAGE_RENDER_TILE`
 - `PageRenderTilePayload` { `docId`, `pageIndex`, `rotation`, `tileX`, `tileY`, `tileW`, `tileH`, `scale`, `generation`, `priority` }
