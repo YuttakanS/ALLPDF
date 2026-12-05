@@ -15,35 +15,81 @@ async function chooseFile(page: Page, name: string, bytes: ArrayBuffer | Uint8Ar
   await page.getByTestId('file-input').setInputFiles({ name, mimeType, buffer: Buffer.from(bytes as ArrayBuffer) });
 }
 
-/** Dispatches a file drop on `selector`; returns whether the drop's default action was cancelled. */
-async function dropFiles(
+/**
+ * Where a synthetic drag goes: a CSS selector, or a point in the window. For a point
+ * the events go to `document.elementFromPoint`, the element a real drop lands on
+ * (H1b.1: a full-screen dialog backdrop covers the start screen).
+ */
+type DropTarget = string | { x: number; y: number } | 'center';
+
+/** Drag data for a link or text drag (no files). */
+type DragData = Record<string, string>;
+
+/**
+ * Dispatches dragenter/dragover/drop at `where`; returns which defaults were cancelled
+ * and which element got the events.
+ */
+async function dispatchDrag(
   page: Page,
-  selector: string,
-  files: Array<{ name: string; type: string; bytes: ArrayBuffer | Uint8Array }>
-): Promise<boolean> {
+  where: DropTarget,
+  files: Array<{ name: string; type: string; bytes: ArrayBuffer | Uint8Array }>,
+  data: DragData = {}
+): Promise<{ dragover: boolean; drop: boolean; target: string }> {
   const payload = files.map((f) => ({
     name: f.name,
     type: f.type,
     b64: Buffer.from(f.bytes as ArrayBuffer).toString('base64'),
   }));
   return page.evaluate(
-    ({ selector, payload }) => {
+    ({ where, payload, data }) => {
       const dt = new DataTransfer();
       for (const f of payload) {
         const bytes = Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0));
         dt.items.add(new File([bytes], f.name, { type: f.type }));
       }
-      const target = document.querySelector(selector)!;
-      for (const type of ['dragenter', 'dragover']) {
-        target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+      for (const [type, value] of Object.entries(data)) dt.setData(type, value);
+      let target: Element;
+      let point = { x: 0, y: 0 };
+      if (typeof where === 'string' && where !== 'center') {
+        target = document.querySelector(where)!;
+        const r = target.getBoundingClientRect();
+        point = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      } else {
+        point = where === 'center' ? { x: innerWidth / 2, y: innerHeight / 2 } : where;
+        target = document.elementFromPoint(point.x, point.y)!;
       }
-      const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+      const init = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: point.x, clientY: point.y };
+      target.dispatchEvent(new DragEvent('dragenter', init));
+      const over = new DragEvent('dragover', init);
+      target.dispatchEvent(over);
+      const drop = new DragEvent('drop', init);
       target.dispatchEvent(drop);
-      return drop.defaultPrevented;
+      const el = target as HTMLElement;
+      return {
+        dragover: over.defaultPrevented,
+        drop: drop.defaultPrevented,
+        target: el.dataset.testid ?? el.tagName,
+      };
     },
-    { selector, payload }
+    { where, payload, data }
   );
 }
+
+/** Dispatches a file drop on `where`; returns whether the drop's default action was cancelled. */
+async function dropFiles(
+  page: Page,
+  where: DropTarget,
+  files: Array<{ name: string; type: string; bytes: ArrayBuffer | Uint8Array }>
+): Promise<boolean> {
+  return (await dispatchDrag(page, where, files)).drop;
+}
+
+/** True when the focused element is inside the open dialog. */
+const focusInDialog = (page: Page) =>
+  page.evaluate(() => {
+    const d = document.querySelector('[role="dialog"]');
+    return !!d && d.contains(document.activeElement);
+  });
 
 const pageCount = (page: Page) => page.getByTestId('page-count');
 const dialog = (page: Page) => page.getByRole('dialog', { name: th['password.title'] });
@@ -118,12 +164,134 @@ test.describe('H1b: open flow', () => {
     await chooseFile(page, 'locked.pdf', lockedPdf());
     await expect(dialog(page)).toBeVisible({ timeout: 15_000 });
 
-    // The dialog covers the start screen; the drop goes to the drop zone underneath
-    await dropFiles(page, '[data-testid="drop-zone"]', [
+    // H1b.1: the drop lands where the user releases it: the dialog in the middle of
+    // the screen (its backdrop covers the start screen), not the drop zone underneath
+    const res = await dispatchDrag(page, 'center', [
       { name: 'dropped.pdf', type: 'application/pdf', bytes: plainPdf(4, 43) },
     ]);
+    expect(res.drop).toBe(true);
     await expect(pageCount(page)).toHaveText('/ 4', { timeout: 15_000 });
     await expect(dialog(page)).toHaveCount(0);
+  });
+
+  test('H1b.1: a file dropped on the dialog backdrop (outside the box) also wins', async ({ page }) => {
+    await page.goto('/');
+    await chooseFile(page, 'open.pdf', plainPdf(3, 50));
+    await expect(pageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
+    await chooseFile(page, 'locked.pdf', lockedPdf());
+    await expect(dialog(page)).toBeVisible({ timeout: 15_000 });
+
+    const size = page.viewportSize()!;
+    const res = await dispatchDrag(page, { x: 12, y: size.height - 12 }, [
+      { name: 'corner.pdf', type: 'application/pdf', bytes: plainPdf(5, 51) },
+    ]);
+    expect(res.target).toBe('password-dialog-backdrop');
+    await expect(pageCount(page)).toHaveText('/ 5', { timeout: 15_000 });
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.getByTestId('doc-manager')).toContainText('corner.pdf');
+  });
+
+  test('H1b.1: focus stays in the password dialog and returns to the control that had it', async ({ page }) => {
+    await page.goto('/');
+    const before = page.getByTestId('load-synthetic-100-btn');
+    await before.focus();
+    await chooseFile(page, 'locked.pdf', lockedPdf());
+    await expect(dialog(page)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('password-input')).toBeFocused();
+    await expect(page.getByTestId('password-input')).toHaveAttribute('autocomplete', 'new-password');
+
+    const outside: string[] = [];
+    for (const key of [...Array(10).fill('Tab'), ...Array(10).fill('Shift+Tab')] as string[]) {
+      await page.keyboard.press(key);
+      if (!(await focusInDialog(page))) {
+        outside.push(`${key}: ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`);
+      }
+    }
+    expect(outside).toEqual([]);
+
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(before).toBeFocused();
+  });
+
+  /** A 3-page document is open and the password dialog of a second file is showing. */
+  async function documentBehindDialog(page: Page, seed: number) {
+    await page.goto('/');
+    await chooseFile(page, 'open.pdf', plainPdf(3, seed));
+    await expect(pageCount(page)).toHaveText('/ 3', { timeout: 15_000 });
+    await chooseFile(page, 'locked.pdf', lockedPdf());
+    await expect(dialog(page)).toBeVisible({ timeout: 15_000 });
+  }
+
+  test('H1b.1: viewer shortcuts do nothing while the password dialog is open', async ({ page }) => {
+    await documentBehindDialog(page, 52);
+    // Focus away from the password field (click the title), then Delete
+    await dialog(page).getByRole('heading').click();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Delete');
+    await expect(dialog(page)).toBeVisible();
+    await expect(pageCount(page)).toHaveText('/ 3');
+  });
+
+  test('H1b.1: viewer shortcuts do nothing while a password is being checked', async ({ page }) => {
+    await documentBehindDialog(page, 55);
+    // While a (wrong) password is being checked the field is disabled; Delete then
+    const input = page.getByTestId('password-input');
+    await input.fill('not the password');
+    const pressedWhileChecking = await page.evaluate(async () => {
+      const field = document.querySelector('[data-testid="password-input"]') as HTMLInputElement;
+      // Resolves as soon as React disables the field (the check has started)
+      const disabled = new Promise<void>((resolve) => {
+        const watch = new MutationObserver(() => {
+          if (field.disabled) {
+            watch.disconnect();
+            resolve();
+          }
+        });
+        watch.observe(field, { attributes: true, attributeFilter: ['disabled'] });
+      });
+      (document.querySelector('[data-testid="password-submit"]') as HTMLButtonElement).click();
+      await disabled;
+      const target = document.activeElement ?? document.body;
+      for (const key of ['Delete', 'Backspace']) {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      }
+      return field.disabled; // still checking when the keys arrived
+    });
+    expect(pressedWhileChecking).toBe(true);
+    await expect(page.getByTestId('password-error')).toBeVisible({ timeout: 15_000 });
+    await expect(pageCount(page)).toHaveText('/ 3');
+  });
+
+  test('H1b.1: a PDF named "report" with no MIME type opens when dropped', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('drop-zone')).toBeVisible();
+    await dispatchDrag(page, 'center', [{ name: 'report', type: '', bytes: plainPdf(2, 53) }]);
+    await expect(pageCount(page)).toHaveText('/ 2', { timeout: 15_000 });
+    await expect(page.getByTestId('open-notice')).toHaveCount(0);
+  });
+
+  test('H1b.1: a link or text dragged onto the page does not navigate away', async ({ page }) => {
+    await page.goto('/');
+    const url = page.url();
+    const link = { 'text/uri-list': 'https://example.com/', 'text/plain': 'https://example.com/' };
+    const text = { 'text/plain': 'some text' };
+    for (const where of ['header', 'center'] as const) {
+      for (const data of [link, text]) {
+        const res = await dispatchDrag(page, where, [], data);
+        expect({ where, data, ...res }).toMatchObject({ dragover: true, drop: true });
+      }
+    }
+    await chooseFile(page, 'open.pdf', plainPdf(2, 54));
+    await expect(pageCount(page)).toHaveText('/ 2', { timeout: 15_000 });
+    for (const where of ['header', 'center'] as const) {
+      const res = await dispatchDrag(page, where, [], link);
+      expect({ where, ...res }).toMatchObject({ dragover: true, drop: true });
+    }
+    await expect(pageCount(page)).toHaveText('/ 2');
+    expect(page.url()).toBe(url);
   });
 
   test('dropping a file that is not a PDF shows a message and keeps the page', async ({ page }) => {

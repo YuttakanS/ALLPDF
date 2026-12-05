@@ -5,6 +5,7 @@ import { downloadFile, executeSplit, type SplitGroup, type SplitOutput } from '.
 import type { DocExportPagesResult, PageExportSpec } from '../../shared/protocol';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n';
+import { looksLikePdf } from './document-opener';
 import { selectActivePages } from './selectors';
 import { type Session, type SessionStore, useSessionStore } from './session-store';
 
@@ -96,9 +97,9 @@ export function createViewerCommands(
       store.setBusy(true, t('progress.loading'));
       try {
         for (const file of list) {
-          if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-            continue;
-          }
+          // H1b.1: also PDFs without a .pdf name or MIME type (checked by header)
+          if (!(await looksLikePdf(file))) continue;
+          if (!live()) return;
           const buffer = await file.arrayBuffer();
           if (!live()) return;
           const newDoc = await deps.openMergeDocument(buffer, session.primaryDoc);
@@ -159,7 +160,8 @@ export function createViewerCommands(
         if (!live()) return;
         store.setExportWarnings(result.warnings && result.warnings.length > 0 ? result.warnings : null);
         await deps.saveExport(result.buffer, 'เอกสาร_ส่งออก.pdf');
-        store.showToast(t('toast.exportSuccess'), 'success');
+        // H1b.1: the save (e.g. the browser's save dialog) may outlast the session
+        if (live()) store.showToast(t('toast.exportSuccess'), 'success');
       } catch (err) {
         if (live()) console.error('Failed to export PDF:', err);
       } finally {

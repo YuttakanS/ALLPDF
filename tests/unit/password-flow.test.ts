@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as mupdf from 'mupdf';
 import { PdfDocument, WorkerClient } from '../../src/engine';
 import { DocumentOpener, type OpenSource } from '../../src/app/state/document-opener';
 import { SessionStore } from '../../src/app/state/session-store';
@@ -43,8 +44,12 @@ describe('H1b: password flow', () => {
   it('asks for a password, says when it is wrong, opens with the right one', async () => {
     const { store, opener } = setup();
     const base = getActiveDocCount();
+    // H1b.1: the worker parses the file on every try; each failed try must free it.
+    // activeDocs never held a failed document, so count MuPDF's own destroy calls.
+    const destroyed = vi.spyOn(mupdf.PDFDocument.prototype, 'destroy');
 
     await opener.open(protectedFile());
+    expect(destroyed).toHaveBeenCalledTimes(1);
     expect(opener.getState()).toEqual({
       status: 'needsPassword',
       fileName: 'locked.pdf',
@@ -56,12 +61,14 @@ describe('H1b: password flow', () => {
     await opener.submitPassword('wrong');
     expect(opener.getState()).toMatchObject({ status: 'needsPassword', wrongPassword: true, checking: false });
     expect(getActiveDocCount()).toBe(base);
+    expect(destroyed).toHaveBeenCalledTimes(2);
 
     await opener.submitPassword(PASSWORD);
     expect(opener.getState()).toEqual({ status: 'idle' });
     expect(sessionName(store)).toBe('locked.pdf');
     expect(selectActivePageCount(store.getState())).toBe(2);
     expect(getActiveDocCount()).toBe(base + 1);
+    expect(destroyed).toHaveBeenCalledTimes(2); // the opened document stays alive
   });
 
   it('cancel keeps the document that was already open', async () => {

@@ -39,14 +39,39 @@ export function isPdfFile(file: Pick<File, 'name' | 'type'>): boolean {
   return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 }
 
+/** `%PDF-`, the first bytes of every PDF file */
+const PDF_HEADER = [0x25, 0x50, 0x44, 0x46, 0x2d];
+
+/**
+ * Phase 1H / H1b.1: a PDF by MIME type, extension or, when neither says so, by its
+ * `%PDF-` header (e.g. a file named `report` with no MIME type). Only the first
+ * 5 bytes are read, never the whole file.
+ */
+export async function looksLikePdf(file: Pick<File, 'name' | 'type' | 'slice'>): Promise<boolean> {
+  if (isPdfFile(file)) return true;
+  try {
+    const head = new Uint8Array(await file.slice(0, PDF_HEADER.length).arrayBuffer());
+    return head.length === PDF_HEADER.length && PDF_HEADER.every((byte, i) => head[i] === byte);
+  } catch {
+    return false; // unreadable (e.g. removed from disk): not something we can open
+  }
+}
+
 /**
  * Phase 1H / H1b: which dropped file to open. One file opens at a time: the first
  * PDF in drop order; every other file (PDF or not) is reported back as ignored.
+ * Headers are read one file at a time and only until the first PDF is found.
  */
-export function choosePdfToOpen<F extends Pick<File, 'name' | 'type'>>(
+export async function choosePdfToOpen<F extends Pick<File, 'name' | 'type' | 'slice'>>(
   files: readonly F[]
-): { pdf: F | null; ignored: F[] } {
-  const pdf = files.find(isPdfFile) ?? null;
+): Promise<{ pdf: F | null; ignored: F[] }> {
+  let pdf: F | null = null;
+  for (const file of files) {
+    if (await looksLikePdf(file)) {
+      pdf = file;
+      break;
+    }
+  }
   return { pdf, ignored: files.filter((f) => f !== pdf) };
 }
 

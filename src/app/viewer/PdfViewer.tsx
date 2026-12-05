@@ -52,12 +52,14 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({ sessionId }) => {
     [store]
   );
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts. H1b.1: none while a dialog is open (password, help, split):
+  // keys belong to the dialog then, and e.g. Delete must not remove a page behind it.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
         return;
       }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (e.key === 'F1' || (e.key === '?' && !e.ctrlKey && !e.metaKey)) {
         e.preventDefault();
         store.toggleFlag('showHelpDialog');

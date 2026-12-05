@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from './errors/error-messages';
 import { I18nProvider, useI18n } from './i18n';
 import { DocumentOpener, choosePdfToOpen, type OpenerState } from './state/document-opener';
@@ -8,6 +8,12 @@ import { DropZone } from './viewer/DropZone';
 
 // Loaded only when a protected file is opened
 const PasswordDialog = lazy(() => import('./viewer/PasswordDialog'));
+
+/** Inputs, text areas and editable content accept dropped text */
+function isTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'INPUT';
+}
 
 export const AppContent: React.FC = () => {
   const { t } = useI18n();
@@ -35,12 +41,16 @@ export const AppContent: React.FC = () => {
   const [notice, setNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
 
   // Dropping a file anywhere the app does not handle it must not make the browser
-  // open the file in place of the app. Drop targets (start screen, viewer) call
-  // preventDefault first; this window listener blocks the default for the rest.
+  // open the file in place of the app. Drop targets (start screen, viewer, password
+  // dialog) call preventDefault first; this window listener blocks the default for
+  // the rest. H1b.1: the same for a dragged link or text, which the browser would
+  // otherwise follow (leaving the app and the open document), except over a text
+  // field, where dropping text is normal editing.
   useEffect(() => {
     const blockFileDrop = (e: DragEvent) => {
-      if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
-      if (e.defaultPrevented) return;
+      if (!e.dataTransfer || e.defaultPrevented) return;
+      const hasFiles = Array.from(e.dataTransfer.types).includes('Files');
+      if (!hasFiles && isTextField(e.target)) return;
       e.preventDefault();
       if (e.type === 'dragover') e.dataTransfer.dropEffect = 'none';
     };
@@ -89,16 +99,23 @@ export const AppContent: React.FC = () => {
     [opener]
   );
 
+  // Each file choice or drop takes a number; a drop whose PDF check finishes after a
+  // later choice does nothing (the check reads file headers, so it is async)
+  const choice = useRef(0);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    choice.current++;
     setNotice(null);
     void openFile(file);
   };
 
   // Several files dropped at once: open the first PDF and say which were not opened
-  const handleDroppedFiles = (files: File[]) => {
-    const { pdf, ignored } = choosePdfToOpen(files);
+  const handleDroppedFiles = async (files: File[]) => {
+    const mine = ++choice.current;
+    const { pdf, ignored } = await choosePdfToOpen(files);
+    if (mine !== choice.current) return;
     if (!pdf) {
       setNotice({ kind: 'error', text: t('open.notPdf') });
       return;
@@ -231,6 +248,7 @@ export const AppContent: React.FC = () => {
             checking={openState.checking}
             onSubmit={submitPassword}
             onCancel={cancelPassword}
+            onDropFiles={(files) => void handleDroppedFiles(files)}
           />
         </Suspense>
       )}
@@ -255,8 +273,9 @@ export const AppContent: React.FC = () => {
           </SessionStoreContext.Provider>
         </main>
       ) : (
-        <DropZone onFiles={handleDroppedFiles} fileInputId="pdf-upload-input" />
-      )}    </div>
+        <DropZone onFiles={(files) => void handleDroppedFiles(files)} fileInputId="pdf-upload-input" />
+      )}
+    </div>
   );
 };
 

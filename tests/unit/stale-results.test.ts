@@ -153,6 +153,33 @@ describe('H1a.1: async commands of an old session', () => {
     expect(getActiveDocCount()).toBe(base + 1);
   });
 
+  it('H1b.1: export whose save finishes after a new file was opened: no success toast', async () => {
+    const store = newStore();
+    const base = getActiveDocCount();
+    await store.openSession(await openDoc(3, 28), 'a.pdf');
+
+    const saving = deferred();
+    const gate = deferred();
+    const deps: ViewerCommandDeps = {
+      ...defaultViewerCommandDeps,
+      exportPages: async () => ({ buffer: new ArrayBuffer(8), warnings: [] }),
+      // e.g. the browser's save dialog is still open
+      saveExport: async () => {
+        saving.resolve();
+        await gate.promise;
+      },
+    };
+    const exporting = createViewerCommands(store, t, deps).exportPdf();
+    await saving.promise;
+
+    const docB = await switchToSessionB(store);
+    gate.resolve();
+    await exporting;
+
+    expectSessionBUntouched(store, docB);
+    expect(getActiveDocCount()).toBe(base + 1);
+  });
+
   it('split finishing after a new file was opened: nothing downloaded or written', async () => {
     const store = newStore();
     const base = getActiveDocCount();
